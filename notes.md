@@ -218,9 +218,9 @@ WHERE o.id IS NULL;
 | 5 | `1` | `SELECT * FROM order_items;` | stále jen `1 \| 999 \| SKU-1` (998 se neuložil, 999 nezmizel) |
 | 6 | `1` | `PRAGMA foreign_key_check;` | `order_items \| 1 \| orders \| 0` |
 | – | `1` | dotaz na osiřelé záznamy po zapnutí | `[OVĚŘIT]` nespuštěno (v kroku 5 jen `SELECT *`) |
-| 7 | stejný pokus s vypsaným foreign_keys = 0 viz sekce 8 | `PRAGMA foreign_key_check;` s osiřelým řádkem | `order_items \| 1 \| orders \| 0` |
-| 8 | stejná | po `DELETE FROM order_items WHERE order_id = 999;` | žádné řádky (v režimu bez .mode column jen hlavička) |
-| 9 | stejná | po `DELETE FROM order_items;`, `SELECT COUNT(*) FROM order_items;` | kontrola bez řádků, `COUNT(*) = 0` |
+| 7 | nová relace (`foreign_keys` nevypsáno, dříve vždy `0`; stejný pokus s vypsaným `foreign_keys = 0` viz sekce 8) | `PRAGMA foreign_key_check;` s osiřelým řádkem | `order_items \| 1 \| orders \| 0` |
+| 8 | `stejná` | po `DELETE FROM order_items WHERE order_id = 999;` | žádné řádky (v režimu bez .mode column jen hlavička) |
+| 9 | `stejná` | po `DELETE FROM order_items;`, `SELECT COUNT(*) FROM order_items;` | kontrola bez řádků, `COUNT(*) = 0` |
 
 ### Doslovné hlášky (SQLite)
 ```text
@@ -276,7 +276,7 @@ SELECT
 
 Cíl: zjistit, jestli stejná kontrola (počet položek objednávky 1 a počet osiřelých) dává ve stejných stavech stejná čísla, když ji zapíšu čtyřmi způsoby.
 
-Prostředí: SQLite 3.54.1, schéma `db/schema_fk.sql`, v `orders` jen `id = 1`, `foreign_keys = 0` (výchozí, vypsáno jen u AI 1). Soubory: `checks/order_items_integrity.sql` (`NOT EXISTS`), cesta k A1 `checks/alt_ai_1.sql` a A2 `checks/alt_ai_2.sql`. AI 1 jsem spustil vložením textu do terminálu, `NOT EXISTS` a AI 2 přes `.read`.
+Prostředí: SQLite 3.54.1, schéma `db/schema_fk.sql`, v `orders` jen `id = 1`, `foreign_keys = 0` (výchozí, vypsáno jen u AI 1). Soubory: `checks/order_items_integrity.sql` (`NOT EXISTS`), `checks/alt_ai_1.sql` (AI 1), `checks/alt_ai_2.sql` (AI 2). AI 1 jsem spustil vložením textu do terminálu, `NOT EXISTS` a AI 2 přes `.read`.
 
 Stavy: prázdná `order_items`; 1 platná položka (`order_id = 1`); 1 osiřelá položka (`order_id = 999`).
 
@@ -355,3 +355,56 @@ FROM aggregated_metrics;
 ### Závěr
 
 Pro tuto úlohu je nejjednodušší varianta (`NOT EXISTS`) stejně spolehlivá jako obě od AI. `NULL` v rodičovském sloupci jsem ověřil (sekce 8). Žádnou „doporučenou“ variantu zatím neurčuji: zbývá ověřit neunikátní rodičovský klíč u variant s `LEFT JOIN`.
+
+---
+
+## 10. Transakce (`BEGIN`, `COMMIT`, `ROLLBACK`) a druhé spojení
+
+### [Jedno spojení](screenshots/BEGIN_COMMIT_ROLLBACK.png)
+
+```sql
+DELETE FROM order_items;
+
+BEGIN;
+INSERT INTO order_items (id, order_id, sku) VALUES (30, 1, 'SKU-TX');
+SELECT COUNT(*) AS cnt FROM order_items WHERE order_id = 1;
+ROLLBACK;
+SELECT COUNT(*) AS cnt FROM order_items WHERE order_id = 1;
+
+BEGIN;
+INSERT INTO order_items (id, order_id, sku) VALUES (31, 1, 'SKU-TX2');
+COMMIT;
+SELECT COUNT(*) AS cnt FROM order_items WHERE order_id = 1;
+```
+
+* `[POZOROVÁNO]` Uvnitř transakce `cnt = 1`, po `ROLLBACK` `cnt = 0`, po `COMMIT` `cnt = 1` a stejný výsledek `1` po `.quit` a novém spuštění.
+* `[POZOROVÁNO]` Prompt byl mezi `BEGIN` a `COMMIT`/`ROLLBACK` žlutý, jinak zelený. `[VÝKLAD]` Pravděpodobně označuje otevřenou transakci, v dokumentaci jsem to neověřoval.
+
+### Dvě spojení (dvě okna terminálu nad stejným `test.db`)
+
+| Krok | Okno | Příkaz | Pozorovaný výsledek |
+| :--- | :--- | :--- | :--- |
+| 1 | [1](screenshots/Window_1_COMMIT_ROLLBACK.png) | `DELETE FROM order_items;` `BEGIN;` `INSERT INTO order_items (id, order_id, sku) VALUES (40, 1, 'SKU-W1');` | bez chyby, transakce zůstala otevřená |
+| 2 | [2](screenshots/Window_2_COMMIT_ROLLBACK.png) | `SELECT COUNT(*) AS cnt FROM order_items WHERE order_id = 1;` | `0` |
+| 3 | 2 | `INSERT INTO order_items (id, order_id, sku) VALUES (41, 1, 'SKU-W2');` | `Error near line 5: database is locked` |
+| 4 | 1 | `COMMIT;` | bez chyby |
+| 5 | 2 | `SELECT COUNT(*) AS cnt FROM order_items WHERE order_id = 1;` | `1` |
+| 6 | 1 | `ROLLBACK;` | `Error near line 8: cannot rollback - no transaction is active` |
+
+Moje tipy před spuštěním: krok 2 `1`, krok 3 chyba „záznam už existuje“, krok 5 `1`, krok 6 chyba. Skutečnost se lišila v krocích 2 a 3 (hodnota `0`, jiná chyba).
+
+```text
+Error near line 5: database is locked
+```
+```text
+Error near line 8: cannot rollback - no transaction is active
+```
+
+* `[POZOROVÁNO]` Druhé spojení neuvidělo neuložený řádek (`0`), po `COMMIT` ho uvidělo (`1`).
+* `[POZOROVÁNO]` Zápis z druhého spojení, zatímco první mělo otevřenou transakci s vloženým řádkem, skončil chybou `database is locked`.
+* `[POZOROVÁNO]` `ROLLBACK` po `COMMIT` skončil chybou. Potvrzená data se tímto příkazem vrátit nedají.
+* `[VÝKLAD]` `ROLLBACK` vrátí jen to, co proběhlo v téže transakci téhož spojení. Data, která potvrdila testovaná aplikace přes své vlastní spojení, tak neuklidím.
+* `[VÝKLAD]` Test, který se hned po volání API dotáže databáze z jiného spojení, může vidět starý stav, pokud aplikace ještě nepotvrdila transakci. Souvisí to s ověřováním stavu po asynchronním zpracování (polling s limitem od analytika, týdny 5–6).
+* `[HYPOTÉZA]` Zámek při zápisu ze druhého spojení je chování SQLite v tomto nastavení. Jiné databáze (např. se zámky na úrovni řádků) se mohou chovat jinak. Nezkoušeno.
+* `[OVĚŘIT]` `SELECT changes();` hned po `DELETE` (počet smazaných řádků).
+* `[OTÁZKA NA ANALYTIKA]` Jak dlouho trvá transakce aplikace a kdy se zapsaná data považují za potvrzená?
