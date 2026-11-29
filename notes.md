@@ -79,6 +79,7 @@ WHERE order_ref = 'ORD-1001';
 * Aserce: `cnt = 1`. Z pozorovaných hodnot 0 / 1 / 2 / 3 je červená při 0 (ztracený zápis) i při 2 a 3 (duplicita).
 * Filtr `WHERE` je nutný: bez něj by dotaz počítal řádky všech objednávek.
 * Alternativy aserce `cnt >= 1`, `cnt <> 0` (zelené při 2) a `cnt < 2` (zelená při 0) neumí zachytit obě chyby.
+* `[POZOROVÁNO]` Přes `.read ../checks/payments_no_duplicate.sql` vrátil dotaz při 0, 1, 2 a 3 řádcích pro `ORD-1001` hodnoty `0`, `1`, `2`, `3`. Stav `2` vznikl hned po načtení `payments.sql`, `[OVĚŘIT]` otevřením skriptu, jestli vkládá data.
 
 ### [Dotaz 2:](screenshots/Duplicate_Check_with_WHERE.png) „najdi porušení“
 ```sql
