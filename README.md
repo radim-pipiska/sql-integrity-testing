@@ -15,7 +15,7 @@ Stav k 29. 11. 2026, rozpracováno.
   * `payments_autoinc.sql`: totéž s `AUTOINCREMENT`
   * `payments_unique.sql`: tabulka `payments_u` s `UNIQUE` na `order_ref`
   * `schema_fk.sql`: `orders` a `order_items` (cizí klíče a osiřelé záznamy)
-* [`checks/`](checks/): kontrolní dotazy (`order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`).
+* [`checks/`](checks/): kontrolní dotazy (`order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`, `null_in_parent_demo.sql`, `payments_no_duplicate.sql`).
 
 ## Hlavní zjištění
 
