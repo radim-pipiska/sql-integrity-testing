@@ -4,24 +4,30 @@ Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci,
 
 > **Důležité:** všechna data jsou **simulovaná ručními `INSERT`y**. Repozitář netestuje žádné reálné API ani produkční databázi. Pozorování se týká chování SQLite a mých dotazů, ne nějaké služby.
 
-Stav k 21. 11. 2026, rozpracováno.
+Stav k 29. 11. 2026, rozpracováno.
 
 ## Obsah
 
 * [`notes.md`](notes.md): hlavní výstup. Pozorování, dotazy, tabulky chování a otázky na analytika.
 * [`screenshots/`](screenshots/): výstupy z terminálu, na které se `notes.md` odkazuje.
-* [`db/`](db/): názvy souborů se schématy. Payments bez AUTOINCREMENT `payments.sql`, `payments_autoinc.sql` s AUTOINCREMENT, `payments_unique.sql` payments s UNIQUE, `schema_fk.sql` cizí klíče a osiřelé záznamy.
+* [`db/`](db/): schémata, ze kterých se tabulky dají vytvořit znovu:
+  * `payments.sql`: tabulka `payments` bez `AUTOINCREMENT`
+  * `payments_autoinc.sql`: totéž s `AUTOINCREMENT`
+  * `payments_unique.sql`: tabulka `payments_u` s `UNIQUE` na `order_ref`
+  * `schema_fk.sql`: `orders` a `order_items` (cizí klíče a osiřelé záznamy)
+* [`checks/`](checks/): kontrolní dotazy (`order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`).
 
 ## Hlavní zjištění
 
 1. **Odpověď vs. stav databáze.** Status `201` říká, co služba tvrdí. Teprve dotaz do databáze ukáže, co se stalo (počet záznamů, hodnoty, stav).
 2. **Kontrola „prázdný výsledek = OK“ umí být falešně zelená.** Dotaz s `GROUP BY ... HAVING COUNT(*) > 1` nevrátí nic při 0 záznamech ani při 1. Nerozliší tedy „nic se nezapsalo“ od „je to v pořádku“.
 3. **Nejjednodušší spolehlivá kontrola duplicity:** `SELECT COUNT(*) ... WHERE order_ref = '...'` s očekáváním přesně `1`. Je červená při 0 i při 2 a více.
-4. **Složitější neznamená lepší.** Dotaz od AI s `COUNT(DISTINCT ...)` měl druhý sloupec, který je při 0 i při 1 záznamu stejný (`0`), a sám o sobě tedy nestačí.
+4. **Složitější dotaz není automaticky horší.** Dotaz od AI s `COUNT(DISTINCT ...)` měl druhý sloupec, který je při 0 i při 1 záznamu stejný (`0`), a sám o sobě tedy nestačí. Další dva dotazy od AI (`LEFT JOIN`, CTE) byly ve třech testovaných stavech správné, slabé místo měl můj původní `NOT IN`. Každý zápis má jiné slabé místo, proto každý ověřuji sabotáží.
 5. **`UNIQUE` a `INSERT OR IGNORE`.** `UNIQUE` zabrání duplicitě, ale `OR IGNORE` chybu skryje. Počet řádků zůstane `1`, jenže nové hodnoty se tiše zahodí. Test proto musí ověřit i hodnoty, a očekávané hodnoty určuje specifikace.
 6. **Prostředí může zkreslit výsledek.** `PRAGMA foreign_keys` je po každém spuštění `0`. Bez názvu souboru se otevře databáze v paměti. Po spuštění ze špatné složky jsem pracoval s jiným `test.db`. První kontrola je proto `.databases`.
-7. **`NOT IN` s `NULL`** v rodiči je falešně zelený (a `NOT EXISTS`/`LEFT JOIN` ne).
-8. **Druhé spojení nevidí neuloženou transakci.**
+7. **`NOT IN` s `NULL` v rodičovském sloupci** nenajde osiřelé řádky (falešně zelený), `NOT EXISTS` a `LEFT JOIN ... IS NULL` je najdou. V mém schématu k tomu nedojde (`orders.id` je primární klíč), kontrola by ale na schématu záviset neměla.
+8. **Druhé spojení nevidí neuloženou transakci** (`0`, po `COMMIT` `1`) a zápis z něj při cizí otevřené transakci skončil `database is locked`. Test, který se dotáže hned po volání API, může vidět starý stav, a proto potřebuje polling s limitem, ne pevnou pauzu.
+9. **`LEFT JOIN` zdvojuje řádky, když rodičovský klíč není unikátní.** Na dočasných tabulkách: `COUNT(*)` bez `JOIN` `1`, s `JOIN` `2`. V mém schématu to nehrozí (spojuje se přes primární klíč), dotazy s `JOIN` jsou ale na unikátnosti rodičovského klíče závislé.
 
 ## Jak pracuji
 
@@ -36,14 +42,16 @@ Stav k 21. 11. 2026, rozpracováno.
 1. Stáhněte nástroje SQLite (`sqlite-tools`) z [sqlite.org](https://www.sqlite.org/download.html).
 2. V terminálu přejděte do složky `db/` a spusťte databázi se souborem: `sqlite3 test.db`.
 3. Ověřte, kde jste: `.databases` (musí ukázat cestu k `test.db`).
-4. Načtěte schéma: `.read payments_unique.sql`.
-5. Postupujte podle dotazů v `notes.md`.
+4. Načtěte schéma podle sekce v `notes.md`: `.read payments.sql` (sekce 3), `.read payments_unique.sql` (sekce 4), `.read schema_fk.sql` (sekce 7 až 10).
+5. Kontrolní dotazy z `checks/` načtete například `.read ../checks/order_items_integrity.sql`.
+6. Postupujte podle dotazů v `notes.md`.
 
 ## Plánováno
 
-* zdvojení při `JOIN`, `UPDATE`/`DELETE` při zapnutých cizích klíčích
-* ověření stavu po asynchronním zpracování
+* `UPDATE` a `DELETE` při zapnutých cizích klíčích
+* ověření stavu po asynchronním zpracování (polling s limitem, sabotáž řádku, který se nikdy neobjeví)
+* `SELECT changes();` (počet smazaných řádků)
 
 ## Licence
 
-MIT, viz soubor `LICENSE`. Licence se nevztahuje na databázi SQLite (software třetí strany), která je součástí projektu.
+MIT, viz soubor `LICENSE`. `[OVĚŘIT]` Repozitář neobsahuje SQLite ani jiný cizí software, jen moje skripty a poznámky.

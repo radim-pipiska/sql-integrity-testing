@@ -59,7 +59,7 @@ PRAGMA foreign_keys;       -- po zapnutí 1
 * `[POZOROVÁNO]` Tabulka s `id INTEGER PRIMARY KEY` (bez `AUTOINCREMENT`): po `DELETE FROM payments;` dostaly nově vložené řádky znovu `id` `1` a `2`.
 * `[POZOROVÁNO]` Tabulka znovu vytvořená s `id INTEGER PRIMARY KEY AUTOINCREMENT`: vložené dva řádky (`id` 1, 2), `DELETE FROM payments;`, opětovné vložení dvou řádků. `SELECT * FROM payments;` ukázal `id` `3` a `4`.
 * `[POZOROVÁNO]` Tabulka `payments` byla pro druhý pokus znovu vytvořena (`DROP` + `CREATE`), takže v databázi už není v původní podobě bez `AUTOINCREMENT`.
-* Schéma `db/payments.sql` bez `AUTOINCREMENT` a s ním `db/payments_autoinc.sql`. S `UNIQUE` je ve schématu `db/schema_payments_unique.sql`.
+* Schéma `db/payments.sql` bez `AUTOINCREMENT` a s ním `db/payments_autoinc.sql`. S `UNIQUE` je ve schématu `db/payments_unique.sql`.
 * `[VÝKLAD]` V pozorovaném případě se `id` s `AUTOINCREMENT` nezopakovala. Test, který po úklidu hledá záznam podle `id`, může u tabulky bez `AUTOINCREMENT` narazit na jiný, nově vytvořený řádek se stejným `id`.
 
 ---
@@ -159,6 +159,7 @@ SELECT * FROM payments_u;
 * `[OTÁZKA NA ANALYTIKA]` Má opakované stejné `POST` vytvořit jeden záznam (idempotence), nebo vrátit chybu? Očekávání `cnt = 1` je zatím moje domněnka.
 * `[OTÁZKA NA ANALYTIKA]` Co se má stát, když přijde druhý požadavek se stejným klíčem, ale jinou částkou nebo stavem: odmítnout, přepsat záznam, nebo vrátit původní? Podle toho test očekává buď původní, nebo nové hodnoty.
 * `[OTÁZKA NA ANALYTIKA]` Má databáze `UNIQUE` na `order_ref`, nebo duplicitu hlídá jen aplikace?
+* `[OTÁZKA NA ANALYTIKA]` Je rodičovský klíč, přes který se spojují tabulky (v simulaci `orders.id`), v reálné databázi unikátní (primární klíč nebo `UNIQUE`)? Dotazy s `JOIN` (AI 1, AI 2) jsou na tom závislé.
 
 ---
 
@@ -317,7 +318,9 @@ LEFT JOIN orders o ON oi.order_id = o.id;
 * `[POZOROVÁNO]` Na prázdné tabulce vrátil `0 / 0`.
 * `[POZOROVÁNO]` Bez `COALESCE` vrátil dotaz na prázdné `order_items` `NULL | NULL` (v `.mode column` prázdné buňky) a `SELECT typeof(SUM(order_id)) FROM order_items;` vrátilo `null`. `COUNT(*)` na prázdné množině vrací `0`, `SUM` ne.
 * `[VÝKLAD]` `COALESCE` je v tomto dotazu potřeba: bez něj by kontrola v prázdném stavu nevrátila čísla.
-* `[HYPOTÉZA]` Kdyby rodičovský klíč v `orders` nebyl unikátní, `LEFT JOIN` by mohl řádky zdvojit a čísla zkreslit. `[OVĚŘIT]`.
+* `[POZOROVÁNO]` Na dočasných tabulkách bez `PRIMARY KEY` a `UNIQUE` (`parents2` s hodnotami `1`, `1`; `children2` s hodnotou `1`) vrátil prostý `COUNT(*)` bez `JOIN` `1`, `LEFT JOIN` s `COUNT(*)` `2` a `SUM(CASE ...)` nad `LEFT JOIN` (tvar jako v AI 1) také `2`. Moje tipy před spuštěním byly `1`, `1?`, `1`.
+* `[POZOROVÁNO]` Zdvojení nastalo proto, že rodičovský klíč nebyl unikátní.
+* `[VÝKLAD]` V `db/schema_fk.sql` k tomu dojít nemůže: spojuje se přes `orders.id`, což je `INTEGER PRIMARY KEY`, takže každá položka má nejvýše jednoho rodiče. `UNIQUE` na `order_ref` s tím nesouvisí, protože se přes `order_ref` nespojuje.
 
 ### [AI 2](screenshots/Single_Check_Item_Count_and_Orphaned_Records_AI_SQL_2.png) (CTE + podmíněné součty) `/AI`
 
@@ -351,10 +354,11 @@ FROM aggregated_metrics;
 ```
 * `[POZOROVÁNO]` Přes `.read` vrátil ve třech stavech `0 / 0`, `1 / 0`, `0 / 1`.
 * `[VÝKLAD]` Dělá stejnou práci jako AI 1, jen v delším zápisu. Pro tuto úlohu nic nepřidává. Výkonnostní rozdíl jsem neměřil.
+* `[VÝKLAD]` AI 2 používá stejný `LEFT JOIN` jako AI 1, proto je pravděpodobně na unikátnosti rodičovského klíče závislá stejně. Přímo jsem ji na tomto případu nezkoušel.
 
 ### Závěr
 
-Pro tuto úlohu je nejjednodušší varianta (`NOT EXISTS`) stejně spolehlivá jako obě od AI. `NULL` v rodičovském sloupci jsem ověřil (sekce 8). Žádnou „doporučenou“ variantu zatím neurčuji: zbývá ověřit neunikátní rodičovský klíč u variant s `LEFT JOIN`.
+Pro tuto úlohu jsou všechny čtyři zápisy ve třech testovaných stavech rovnocenné. Liší se tím, na čem závisejí: `NOT IN` na tom, že rodičovský sloupec nemá `NULL` (ověřeno), `LEFT JOIN` (AI 1, AI 2) na unikátním rodičovském klíči (ověřeno u AI 1 tvaru). `NOT EXISTS` se při `NULL` v rodiči neukázal jako slabý a prostý `COUNT(*)` bez `JOIN` se při neunikátním rodiči nezdvojil. V `db/schema_fk.sql` se žádná z těchto slabin neprojeví. Žádnou „doporučenou“ variantu neurčuji.
 
 ---
 
