@@ -15,7 +15,7 @@ Stav k 29. 11. 2026, rozpracováno.
   * `payments_autoinc.sql`: totéž s `AUTOINCREMENT`
   * `payments_unique.sql`: tabulka `payments_u` s `UNIQUE` na `order_ref`
   * `schema_fk.sql`: `orders` a `order_items` (cizí klíče a osiřelé záznamy)
-* [`checks/`](checks/): kontrolní dotazy (`order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`, `null_in_parent_demo.sql`, `payments_no_duplicate.sql`).
+* [`checks/`](checks/): kontrolní dotazy a malé ukázky (`order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`, `null_in_parent_demo.sql`, `payments_no_duplicate.sql`).
 
 ## Hlavní zjištění
 
@@ -54,4 +54,4 @@ Stav k 29. 11. 2026, rozpracováno.
 
 ## Licence
 
-MIT, viz soubor `LICENSE`. `[OVĚŘIT]` Repozitář neobsahuje SQLite ani jiný cizí software, jen moje skripty a poznámky.
+MIT, viz soubor `LICENSE`. Repozitář neobsahuje SQLite ani jiný cizí software, jen moje skripty a poznámky.

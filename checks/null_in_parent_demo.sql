@@ -1,3 +1,7 @@
+-- Demo: NOT IN při NULL v rodičovském sloupci (dočasné tabulky, test.db se nemění).
+-- Očekáváno: not_in = 0, left_join = 1, not_exists = 1.
+DROP TABLE IF EXISTS temp.parents;
+DROP TABLE IF EXISTS temp.children;
 CREATE TEMP TABLE parents (k INTEGER);
 CREATE TEMP TABLE children (pk INTEGER);
 INSERT INTO parents VALUES (1), (NULL);

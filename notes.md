@@ -292,6 +292,7 @@ Stavy: prázdná `order_items`; 1 platná položka (`order_id = 1`); 1 osiřelá
 * `[POZOROVÁNO]` Všechny čtyři zápisy daly ve všech třech stavech stejná čísla. Moje tipy před spuštěním byly stejné.
 * `[POZOROVÁNO]` Oba dotazy od AI byly v těchto třech stavech správné. Teze „AI dotaz bude horší“ se tímto pokusem nepotvrdila.
 * `[VÝKLAD]` Past `NOT IN` s `NULL` (sekce 8) se zde neprojevila, protože `orders.id` je `INTEGER PRIMARY KEY` a `NULL` mít nemůže. Shoda ve třech stavech nedokazuje, že jsou dotazy rovnocenné ve všech případech.
+* `[VÝKLAD]` Před každým `JOIN` si ověřím, kolik řádků druhé tabulky může odpovídat jednomu řádku první. Při spojení od položky k rodiči přes unikátní klíč se počet řádků nemění, při spojení od rodiče k položkám se řádek rodiče opakuje pro každou položku.
 
 ### [`NOT EXISTS`](screenshots/Order_items_integrity_sql.png)
 
