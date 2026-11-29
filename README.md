@@ -20,6 +20,8 @@ Stav k 21. 11. 2026, rozpracováno.
 4. **Složitější neznamená lepší.** Dotaz od AI s `COUNT(DISTINCT ...)` měl druhý sloupec, který je při 0 i při 1 záznamu stejný (`0`), a sám o sobě tedy nestačí.
 5. **`UNIQUE` a `INSERT OR IGNORE`.** `UNIQUE` zabrání duplicitě, ale `OR IGNORE` chybu skryje. Počet řádků zůstane `1`, jenže nové hodnoty se tiše zahodí. Test proto musí ověřit i hodnoty, a očekávané hodnoty určuje specifikace.
 6. **Prostředí může zkreslit výsledek.** `PRAGMA foreign_keys` je po každém spuštění `0`. Bez názvu souboru se otevře databáze v paměti. Po spuštění ze špatné složky jsem pracoval s jiným `test.db`. První kontrola je proto `.databases`.
+7. **`NOT IN` s `NULL`** v rodiči je falešně zelený (a `NOT EXISTS`/`LEFT JOIN` ne).
+8. **Druhé spojení nevidí neuloženou transakci.**
 
 ## Jak pracuji
 
@@ -39,8 +41,8 @@ Stav k 21. 11. 2026, rozpracováno.
 
 ## Plánováno
 
-* cizí klíče: osiřelý záznam při `foreign_keys` = 0 a 1
-* transakce (`BEGIN`, `COMMIT`, `ROLLBACK`) a úklid testovacích dat
+* zdvojení při `JOIN`, `UPDATE`/`DELETE` při zapnutých cizích klíčích
+* ověření stavu po asynchronním zpracování
 
 ## Licence
 

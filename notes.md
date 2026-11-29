@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 28. 11. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby.
+Stav k 29. 11. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby.
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -219,8 +219,8 @@ WHERE o.id IS NULL;
 | 6 | `1` | `PRAGMA foreign_key_check;` | `order_items \| 1 \| orders \| 0` |
 | – | `1` | dotaz na osiřelé záznamy po zapnutí | `[OVĚŘIT]` nespuštěno (v kroku 5 jen `SELECT *`) |
 | 7 | nová relace (`foreign_keys` nevypsáno, dříve vždy `0`; stejný pokus s vypsaným `foreign_keys = 0` viz sekce 8) | `PRAGMA foreign_key_check;` s osiřelým řádkem | `order_items \| 1 \| orders \| 0` |
-| 8 | `stejná` | po `DELETE FROM order_items WHERE order_id = 999;` | žádné řádky (v režimu bez .mode column jen hlavička) |
-| 9 | `stejná` | po `DELETE FROM order_items;`, `SELECT COUNT(*) FROM order_items;` | kontrola bez řádků, `COUNT(*) = 0` |
+| 8 | stejná | po `DELETE FROM order_items WHERE order_id = 999;` | žádné řádky (v režimu bez .mode column jen hlavička) |
+| 9 | stejná | po `DELETE FROM order_items;`, `SELECT COUNT(*) FROM order_items;` | kontrola bez řádků, `COUNT(*) = 0` |
 
 ### Doslovné hlášky (SQLite)
 ```text
@@ -302,7 +302,7 @@ SELECT
     WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.id = i.order_id)) AS orphaned_items;
 ```
 * `[POZOROVÁNO]` Na prázdné tabulce vrátil `0 / 0`.
-* `[POZOROVÁNO]` Při `NULL` v rodičovském sloupci našel stejný vzor (`NOT EXISTS`) osiřelý řádek, `NOT IN` ne (sekce 8, dočasné tabulky: `NOT EXISTS` = 1, `NOT IN` = 0).
+* `[POZOROVÁNO]` Dotaz stejného tvaru s `NOT EXISTS` našel osiřelý řádek i při `NULL` v rodičovském sloupci, `NOT IN` ne (sekce 8, dočasné tabulky: `NOT EXISTS` = 1, `NOT IN` = 0).
 * `[HYPOTÉZA]` Dva poddotazy znamenají dva průchody `order_items`. Výkon jsem neměřil. `[OVĚŘIT]` přes `EXPLAIN QUERY PLAN`, na malých datech to ale nemá význam.
 
 ### [AI 1](screenshots/Single_Check_Item_Count_and_Orphaned_Records_AI_SQL_1.png) (`LEFT JOIN` + podmíněné součty) `/AI`
