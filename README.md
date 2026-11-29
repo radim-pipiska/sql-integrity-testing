@@ -27,7 +27,7 @@ Stav k 29. 11. 2026, rozpracováno.
 6. **Prostředí může zkreslit výsledek.** `PRAGMA foreign_keys` je po každém spuštění `0`. Bez názvu souboru se otevře databáze v paměti. Po spuštění ze špatné složky jsem pracoval s jiným `test.db`. První kontrola je proto `.databases`.
 7. **`NOT IN` s `NULL` v rodičovském sloupci** nenajde osiřelé řádky (falešně zelený), `NOT EXISTS` a `LEFT JOIN ... IS NULL` je najdou. V mém schématu k tomu nedojde (`orders.id` je primární klíč), kontrola by ale na schématu záviset neměla.
 8. **Druhé spojení nevidí neuloženou transakci** (`0`, po `COMMIT` `1`) a zápis z něj při cizí otevřené transakci skončil `database is locked`. Test, který se dotáže hned po volání API, může vidět starý stav, a proto potřebuje polling s limitem, ne pevnou pauzu.
-9. **`LEFT JOIN` zdvojuje řádky, když rodičovský klíč není unikátní.** Na dočasných tabulkách: `COUNT(*)` bez `JOIN` `1`, s `JOIN` `2`. V mém schématu to nehrozí (spojuje se přes primární klíč), dotazy s `JOIN` jsou ale na unikátnosti rodičovského klíče závislé.
+9. **`LEFT JOIN` zdvojuje řádky, když rodičovský klíč není unikátní.** Na dočasných tabulkách: `COUNT(*)` bez `JOIN` `1`, s `JOIN` `2`, po druhé položce `2` a `4` (zdvojení se násobí). `COUNT(DISTINCT)` nad unikátním `id` položky zdvojení obejde, nad opakující se hodnotou skutečnou duplicitu schová. V mém schématu to nehrozí (spojuje se přes primární klíč).
 
 ## Jak pracuji
 

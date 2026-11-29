@@ -357,6 +357,13 @@ FROM aggregated_metrics;
 * `[VÝKLAD]` Dělá stejnou práci jako AI 1, jen v delším zápisu. Pro tuto úlohu nic nepřidává. Výkonnostní rozdíl jsem neměřil.
 * `[VÝKLAD]` AI 2 používá stejný `LEFT JOIN` jako AI 1, proto je pravděpodobně na unikátnosti rodičovského klíče závislá stejně. Přímo jsem ji na tomto případu nezkoušel.
 
+### Rada od AI: `COUNT(DISTINCT ...)` při `JOIN`
+
+* `[POZOROVÁNO]` Na dočasných tabulkách `parents2` (hodnoty `1`, `1`) a `children3` (`id`, `pk`): při 1 položce `plain` = 1, `joined` = 2, `dist_pk` = 1, `dist_id` = 1. Po vložení druhé položky se stejným `pk`: `plain` = 2, `joined` = 4, `dist_pk` = 1, `dist_id` = 2. Skript: `checks/join_fanout_demo.sql`.
+* `[VÝKLAD]` Zdvojení se násobí (2 položky × 2 rodiče = 4). `COUNT(DISTINCT c.id)` dává správný počet položek, protože `id` je unikátní identifikátor počítaného řádku. `COUNT(DISTINCT c.pk)` počet skryje, protože `pk` je právě opakující se hodnota.
+* `[VÝKLAD]` `COUNT(DISTINCT id)` jen obchází zdvojení způsobené `JOIN`em. Jednodušší je počet položek počítat bez `JOIN` a osiřelé hledat samostatně.
+* `[OVĚŘIT]` Tip předem jsem k tomuto pokusu nezapsal.
+
 ### Závěr
 
 Pro tuto úlohu jsou všechny čtyři zápisy ve třech testovaných stavech rovnocenné. Liší se tím, na čem závisejí: `NOT IN` na tom, že rodičovský sloupec nemá `NULL` (ověřeno), `LEFT JOIN` (AI 1, AI 2) na unikátním rodičovském klíči (ověřeno u AI 1 tvaru). `NOT EXISTS` se při `NULL` v rodiči neukázal jako slabý a prostý `COUNT(*)` bez `JOIN` se při neunikátním rodiči nezdvojil. V `db/schema_fk.sql` se žádná z těchto slabin neprojeví. Žádnou „doporučenou“ variantu neurčuji.
