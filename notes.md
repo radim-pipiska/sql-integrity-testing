@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 29. 11. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby.
+Stav k 30. 11. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby.
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -79,7 +79,7 @@ WHERE order_ref = 'ORD-1001';
 * Aserce: `cnt = 1`. Z pozorovaných hodnot 0 / 1 / 2 / 3 je červená při 0 (ztracený zápis) i při 2 a 3 (duplicita).
 * Filtr `WHERE` je nutný: bez něj by dotaz počítal řádky všech objednávek.
 * Alternativy aserce `cnt >= 1`, `cnt <> 0` (zelené při 2) a `cnt < 2` (zelená při 0) neumí zachytit obě chyby.
-* `[POZOROVÁNO]` Přes `.read ../checks/payments_no_duplicate.sql` vrátil dotaz při 0, 1, 2 a 3 řádcích pro `ORD-1001` hodnoty `0`, `1`, `2`, `3`. Stav `2` vznikl hned po načtení `payments.sql`, `[OVĚŘIT]` otevřením skriptu, jestli vkládá data.
+* `[POZOROVÁNO]` Přes `.read ../checks/payments_no_duplicate.sql` vrátil dotaz při 0, 1, 2 a 3 řádcích pro `ORD-1001` hodnoty `0`, `1`, `2`, `3`. Stav `2` vznikl načtením `db/payments.sql`, který vloží dva řádky `ORD-1001` (simulace dvojího `POST`).
 
 ### [Dotaz 2:](screenshots/Duplicate_Check_with_WHERE.png) „najdi porušení“
 ```sql
@@ -421,3 +421,26 @@ Error near line 8: cannot rollback - no transaction is active
 * `[HYPOTÉZA]` Zámek při zápisu ze druhého spojení je chování SQLite v tomto nastavení. Jiné databáze (např. se zámky na úrovni řádků) se mohou chovat jinak. Nezkoušeno.
 * `[OVĚŘIT]` `SELECT changes();` hned po `DELETE` (počet smazaných řádků).
 * `[OTÁZKA NA ANALYTIKA]` Jak dlouho trvá transakce aplikace a kdy se zapsaná data považují za potvrzená?
+
+---
+
+## 11. Test reprodukovatelnosti (30. 11. 2026)
+
+Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal cestu k souboru), načtení skriptů ze složky `db/` a spuštění všech souborů z `checks/` přes `.read`.
+
+* `[POZOROVÁNO]` `.read payments.sql` vypsal `2` (skript vkládá dva řádky `ORD-1001` a na konci spouští `COUNT(*)`).
+* `[DOPLNIT RUČNĚ: výpis `.tables` po načtení payments.sql, payments_unique.sql a schema_fk.sql; očekáváno `order_items`, `orders`, `payments`, `payments_u`]`
+
+| Soubor v `checks/` | Očekáváno podle stavu a hlavičky skriptu | Pozorováno |
+| :--- | :--- | :--- |
+| `alt_ai_1.sql` | `0 / 0` (prázdná `order_items`) | `0 / 0` |
+| `alt_ai_2.sql` | `0 / 0` | `0 / 0` |
+| `order_items_integrity.sql` | `0 / 0` | `0 / 0` |
+| `null_in_parent_demo.sql` | `not_in` 0, `left_join` 1, `not_exists` 1 | `0`, `1`, `1` |
+| `join_fanout_demo.sql` | `plain` 1, `joined` 2, `dist_pk` 1, `dist_id` 1; potom 2, 4, 1, 2 | `1 / 2 / 1 / 1` a `2 / 4 / 1 / 2` |
+| `payments_no_duplicate.sql` | `2` (po `payments.sql`) | `2` |
+
+* `[POZOROVÁNO]` Test odhalil nesoulad: `db/payments_autoinc.sql` vytvářel tabulku `payments_u` (s `UNIQUE` a `AUTOINCREMENT`), ale README a `notes.md` ho popisovaly jako tabulku `payments` s `AUTOINCREMENT`. Experiment s `AUTOINCREMENT` (sekce 2) se tedy z repozitáře nedal zopakovat. Skript jsem přepsal na tabulku `payments` s `AUTOINCREMENT`.
+* `[POZOROVÁNO]` `payments.sql` a `payments_autoinc.sql` vytvářejí tutéž tabulku `payments`, načítá se jen jeden z nich.
+* `[VÝKLAD]` Test reprodukovatelnosti má smysl i u učebního repozitáře: chyba v popisu skriptu zůstala skrytá, dokud jsem databázi nepostavil znovu.
+* `[HYPOTÉZA]` Tipy před spuštěním jsem k jednotlivým souborům v `checks/` nezapsal. `[OVĚŘIT]` Pokud jsi je měl, doplň.

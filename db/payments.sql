@@ -11,6 +11,6 @@ INSERT INTO payments (order_ref, amount_cents, status) VALUES ('ORD-1001', 15000
 -- simulace: klient poslal stejný POST podruhé -> opět 201
 INSERT INTO payments (order_ref, amount_cents, status) VALUES ('ORD-1001', 15000, 'PENDING');
 
----
+-- ---
 
 SELECT COUNT(*) AS cnt FROM payments WHERE order_ref = 'ORD-1001';

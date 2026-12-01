@@ -4,18 +4,21 @@ Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci,
 
 > **Důležité:** všechna data jsou **simulovaná ručními `INSERT`y**. Repozitář netestuje žádné reálné API ani produkční databázi. Pozorování se týká chování SQLite a mých dotazů, ne nějaké služby.
 
-Stav k 29. 11. 2026, rozpracováno.
+Stav k 1. 12. 2026, rozpracováno.
 
 ## Obsah
 
 * [`notes.md`](notes.md): hlavní výstup. Pozorování, dotazy, tabulky chování a otázky na analytika.
 * [`screenshots/`](screenshots/): výstupy z terminálu, na které se `notes.md` odkazuje.
 * [`db/`](db/): schémata, ze kterých se tabulky dají vytvořit znovu:
-  * `payments.sql`: tabulka `payments` bez `AUTOINCREMENT`
-  * `payments_autoinc.sql`: totéž s `AUTOINCREMENT`
+  * `payments.sql`: tabulka `payments` bez `AUTOINCREMENT` a dva řádky `ORD-1001` (simulace dvojího `POST`). Po načtení vypíše `cnt = 2`.
+  * `payments_autoinc.sql`: tabulka `payments` s `AUTOINCREMENT`. Načítá se **místo** `payments.sql` (oba skripty tabulku `payments` znovu vytvoří).
   * `payments_unique.sql`: tabulka `payments_u` s `UNIQUE` na `order_ref`
   * `schema_fk.sql`: `orders` a `order_items` (cizí klíče a osiřelé záznamy)
-* [`checks/`](checks/): kontrolní dotazy a malé ukázky (`order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`, `null_in_parent_demo.sql`, `payments_no_duplicate.sql`).
+* [`checks/`](checks/): kontrolní dotazy a malé ukázky:
+  * `payments_no_duplicate.sql`: potřebuje tabulku `payments` (`payments.sql`)
+  * `order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`: potřebují `schema_fk.sql`
+  * `null_in_parent_demo.sql`, `join_fanout_demo.sql`: samostatné, pracují s dočasnými tabulkami
 
 ## Hlavní zjištění
 
@@ -28,6 +31,7 @@ Stav k 29. 11. 2026, rozpracováno.
 7. **`NOT IN` s `NULL` v rodičovském sloupci** nenajde osiřelé řádky (falešně zelený), `NOT EXISTS` a `LEFT JOIN ... IS NULL` je najdou. V mém schématu k tomu nedojde (`orders.id` je primární klíč), kontrola by ale na schématu záviset neměla.
 8. **Druhé spojení nevidí neuloženou transakci** (`0`, po `COMMIT` `1`) a zápis z něj při cizí otevřené transakci skončil `database is locked`. Test, který se dotáže hned po volání API, může vidět starý stav, a proto potřebuje polling s limitem, ne pevnou pauzu.
 9. **`LEFT JOIN` zdvojuje řádky, když rodičovský klíč není unikátní.** Na dočasných tabulkách: `COUNT(*)` bez `JOIN` `1`, s `JOIN` `2`, po druhé položce `2` a `4` (zdvojení se násobí). `COUNT(DISTINCT)` nad unikátním `id` položky zdvojení obejde, nad opakující se hodnotou skutečnou duplicitu schová. V mém schématu to nehrozí (spojuje se přes primární klíč).
+10. **Test reprodukovatelnosti odhalil chybu v mém repozitáři.** Skript `payments_autoinc.sql` vytvářel jinou tabulku (`payments_u`), než popisovalo README. Z prázdné databáze se proto dá znovu postavit jen to, co skripty skutečně vytvoří.
 
 ## Jak pracuji
 
@@ -42,8 +46,8 @@ Stav k 29. 11. 2026, rozpracováno.
 1. Stáhněte nástroje SQLite (`sqlite-tools`) z [sqlite.org](https://www.sqlite.org/download.html).
 2. V terminálu přejděte do složky `db/` a spusťte databázi se souborem: `sqlite3 test.db`.
 3. Ověřte, kde jste: `.databases` (musí ukázat cestu k `test.db`).
-4. Načtěte schéma podle sekce v `notes.md`: `.read payments.sql` (sekce 3), `.read payments_unique.sql` (sekce 4), `.read schema_fk.sql` (sekce 7 až 10).
-5. Kontrolní dotazy z `checks/` načtete například `.read ../checks/order_items_integrity.sql`.
+4. Načtěte schéma podle sekce v `notes.md`: `.read payments.sql` (sekce 3, nebo místo něj `payments_autoinc.sql`), `.read payments_unique.sql` (sekce 4), `.read schema_fk.sql` (sekce 7 až 10). Zkontrolujte `.tables`.
+5. Kontrolní dotazy z `checks/` načtete například `.read ../checks/order_items_integrity.sql`. Potřebné schéma je uvedeno výše u každého souboru.
 6. Postupujte podle dotazů v `notes.md`.
 
 ## Plánováno
