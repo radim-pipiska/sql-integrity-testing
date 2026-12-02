@@ -429,7 +429,7 @@ Error near line 8: cannot rollback - no transaction is active
 Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal cestu k souboru), načtení skriptů ze složky `db/` a spuštění všech souborů z `checks/` přes `.read`.
 
 * `[POZOROVÁNO]` `.read payments.sql` vypsal `2` (skript vkládá dva řádky `ORD-1001` a na konci spouští `COUNT(*)`).
-* `[DOPLNIT RUČNĚ: výpis `.tables` po načtení payments.sql, payments_unique.sql a schema_fk.sql; očekáváno `order_items`, `orders`, `payments`, `payments_u`]`
+* `[POZOROVÁNO]` `.tables` po načtení `payments.sql`, `payments_unique.sql` a `schema_fk.sql` vypsal `order_items`, `orders`, `payments`, `payments_u`. Tip byl stejný.
 
 | Soubor v `checks/` | Očekáváno podle stavu a hlavičky skriptu | Pozorováno |
 | :--- | :--- | :--- |
@@ -443,4 +443,5 @@ Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal c
 * `[POZOROVÁNO]` Test odhalil nesoulad: `db/payments_autoinc.sql` vytvářel tabulku `payments_u` (s `UNIQUE` a `AUTOINCREMENT`), ale README a `notes.md` ho popisovaly jako tabulku `payments` s `AUTOINCREMENT`. Experiment s `AUTOINCREMENT` (sekce 2) se tedy z repozitáře nedal zopakovat. Skript jsem přepsal na tabulku `payments` s `AUTOINCREMENT`.
 * `[POZOROVÁNO]` `payments.sql` a `payments_autoinc.sql` vytvářejí tutéž tabulku `payments`, načítá se jen jeden z nich.
 * `[VÝKLAD]` Test reprodukovatelnosti má smysl i u učebního repozitáře: chyba v popisu skriptu zůstala skrytá, dokud jsem databázi nepostavil znovu.
-* `[HYPOTÉZA]` Tipy před spuštěním jsem k jednotlivým souborům v `checks/` nezapsal. `[OVĚŘIT]` Pokud jsi je měl, doplň.
+* `[POZOROVÁNO]` Tipy před spuštěním k souborům v `checks/` se shodovaly s výsledky: tři kontroly `0 / 0`, `null_in_parent_demo.sql` `0`, `1`, `1`, `join_fanout_demo.sql` `1 / 2 / 1 / 1` a `2 / 4 / 1 / 2`, `payments_no_duplicate.sql` `2`.
+* `[POZOROVÁNO]` Po opravě `payments_autoinc.sql` v čerstvé databázi: `.read payments_autoinc.sql` vypsal `2`, `.tables` jen `payments`, `SELECT * FROM payments;` ukázal `id` 1 a 2, po `DELETE FROM payments;` a dvou `INSERT`ech `id` 3 a 4.
