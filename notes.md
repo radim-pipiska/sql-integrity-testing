@@ -445,3 +445,41 @@ Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal c
 * `[VÝKLAD]` Test reprodukovatelnosti má smysl i u učebního repozitáře: chyba v popisu skriptu zůstala skrytá, dokud jsem databázi nepostavil znovu.
 * `[POZOROVÁNO]` Tipy před spuštěním k souborům v `checks/` se shodovaly s výsledky: tři kontroly `0 / 0`, `null_in_parent_demo.sql` `0`, `1`, `1`, `join_fanout_demo.sql` `1 / 2 / 1 / 1` a `2 / 4 / 1 / 2`, `payments_no_duplicate.sql` `2`.
 * `[POZOROVÁNO]` Po opravě `payments_autoinc.sql` v čerstvé databázi: `.read payments_autoinc.sql` vypsal `2`, `.tables` jen `payments`, `SELECT * FROM payments;` ukázal `id` 1 a 2, po `DELETE FROM payments;` a dvou `INSERT`ech `id` 3 a 4.
+
+---
+
+## 12. Test jako kód nad databází (Python, `sqlite3`), 2. 12. 2026
+
+### Prostředí
+- [POZOROVÁNO] Python 3.15.2, pip 26.2.2, domácí PC, VS Code + GitHub Desktop.
+- [POZOROVÁNO] `sqlite3` v Pythonu hlásí SQLite 3.53.4, CLI hlásilo 3.54.1 (dvě různé verze).
+- [HYPOTÉZA] Chování `PRAGMA` a zámků se může mezi verzemi lišit, neověřeno.
+
+### Kostra testu (scratch_duplicate.py, necommitováno)
+Příprava stavu (`:memory:`, `CREATE TABLE`) → vložení N řádků → dotaz `COUNT(*)` → porovnání s očekáváním ze zadání (`EXPECTED = 1`), parametrizace `inserted` = 0, 1, 2, 3.
+
+### Běh 1: správný dotaz
+- Tip předem: „1 skončí PASS“ [zapsáno nejasně, popisuje jen jeden řádek ze čtyř]
+- [POZOROVÁNO]
+```
+vloženo=0 očekáváno=1 skutečně=0 -> FAIL
+vloženo=1 očekáváno=1 skutečně=1 -> PASS
+vloženo=2 očekáváno=1 skutečně=2 -> FAIL
+vloženo=3 očekáváno=1 skutečně=3 -> FAIL
+```
+- [VÝKLAD] Test umí selhat při ztrátě (0) i při duplicitě (2, 3).
+
+### Běh 2: sabotáž pomůcky (`count_by_key` vždy vrací 1)
+- Tip předem: 1, 1, 1, 1 (shodoval se s výsledkem)
+- [POZOROVÁNO]
+```
+vloženo=0 očekáváno=1 skutečně=1 -> PASS
+vloženo=1 očekáváno=1 skutečně=1 -> PASS
+vloženo=2 očekáváno=1 skutečně=1 -> PASS
+vloženo=3 očekáváno=1 skutečně=1 -> PASS
+```
+- [VÝKLAD] [DOPLNIT VLASTNÍ ZÁVĚR: na čem všem test závisí?]
+
+### Kolegův test (expected z databáze)
+- [VÝKLAD] `expected` i `actual` ze stejného dotazu → test neselže pro žádné `inserted`, neověřuje nic (falešně zelený). Očekávání musí pocházet ze vstupu nebo specifikace.
+- [OTÁZKA NA ANALYTIKA] Je `EXPECTED = 1` správně i pro opakované `POST`? (navazuje na `order_ref`, sekce 5)
