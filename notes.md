@@ -448,7 +448,7 @@ Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal c
 
 ---
 
-## 12. Test jako kód nad databází (Python, `sqlite3`), 2. 12. 2026
+## 12. Test jako kód nad databází (Python, `sqlite3`), 2.–3. 12. 2026
 
 ### Prostředí
 - `[POZOROVÁNO]` Python 3.15.2, pip 26.2.2, domácí PC, VS Code + GitHub Desktop.
@@ -459,7 +459,7 @@ Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal c
 Příprava stavu (`:memory:`, `CREATE TABLE`) → vložení N řádků → dotaz `COUNT(*)` → porovnání s očekáváním ze zadání (`EXPECTED = 1`), parametrizace `inserted` = 0, 1, 2, 3.
 
 ### Běh 1: správný dotaz
-- Tip předem: Pouze případ `inserted=1` skončí PASS, zbývající případy (`0, 2, 3`) skončí FAIL.
+- Tip předem (původní zápis): „1 skončí PASS“. Úplnější formulace (jen `inserted=1` PASS, ostatní FAIL) je doplněna dodatečně.
 - `[POZOROVÁNO]`
 ```text
 vloženo=0 očekáváno=1 skutečně=0 -> FAIL
@@ -470,7 +470,7 @@ vloženo=3 očekáváno=1 skutečně=3 -> FAIL
 - `[VÝKLAD]` Test umí selhat při ztrátě (0) i při duplicitě (2, 3).
 
 ### Běh 2: sabotáž pomůcky (`count_by_key` vždy vrací 1)
-- Tip předem: 1, 1, 1, 1 (shodoval se s výsledkem)
+- Tip předem: 1, 1, 1, 1 (shodoval se s výsledkem).
 - `[POZOROVÁNO]`
 ```text
 vloženo=0 očekáváno=1 skutečně=1 -> PASS
@@ -478,8 +478,62 @@ vloženo=1 očekáváno=1 skutečně=1 -> PASS
 vloženo=2 očekáváno=1 skutečně=1 -> PASS
 vloženo=3 očekáváno=1 skutečně=1 -> PASS
 ```
-- `[VÝKLAD]` **Výsledek testu závisí nejen na datech v databázi a finálním porovnání, ale i na správnosti samotného kontrolního dotazu a pomocného kódu.** Pokud je testovací dotaz napsaný špatně (například vrací napevno očekávanou hodnotu 1), test je falešně zelený (PASS). Tuto chybu v pomůcce odhalily až negativní scénáře (`0, 2, 3`), u kterých předem vím, že mají skončit FAIL – kdybych testoval jen pozitivní případ `inserted=1`, sabotáž bych vůbec nepoznal.
+- `[VÝKLAD]` Výsledek testu závisí nejen na datech v databázi a finálním porovnání, ale i na správnosti samotného kontrolního dotazu a pomocného kódu. Pokud je testovací dotaz napsaný špatně (například vrací napevno 1), test je falešně zelený (PASS). Tuto chybu odhalily až negativní scénáře (0, 2, 3), u kterých předem vím, že mají skončit FAIL. Kdybych testoval jen `inserted=1`, sabotáž bych nepoznal.
 
 ### Kolegův test (expected z databáze)
 - `[VÝKLAD]` `expected` i `actual` ze stejného dotazu → test neselže pro žádné `inserted`, neověřuje nic (falešně zelený). Očekávání musí pocházet ze vstupu nebo specifikace.
 - `[OTÁZKA NA ANALYTIKA]` Je `EXPECTED = 1` správně i pro opakované `POST`? (navazuje na `order_ref`, sekce 5)
+
+### `execute` vs. `executescript` (scratch_load.py, necommitováno)
+- Tip A předem: „cnt 2“. Skript nic takového nevypíše (chyběl `print`) a tip nepředpověděl chybu, která přišla.
+- `[POZOROVÁNO]` `conn.execute(sql)` nad celým `db/payments.sql`:
+```text
+sqlite3.ProgrammingError: You can only execute one statement at a time.
+```
+- Tip B předem: 2.
+- `[POZOROVÁNO]` `conn.executescript(sql)` + `SELECT COUNT(*) FROM payments`:
+```text
+2
+hotovo
+```
+- `[VÝKLAD]` `execute` odmítl celý skript s více příkazy (nespustil první a nezahodil zbytek). `executescript` proběhl a `payments.sql` vložil dva řádky.
+- `[OVĚŘIT]` Zda se to chová stejně v jiných verzích Pythonu (mám jen 3.15.2).
+- `[POZOROVÁNO]` `payments.sql` obsahuje schéma, dva `INSERT`y i kontrolní `SELECT`, takže po jeho načtení je v tabulce vždy 2 řádky a případ `inserted=0` nejde vyrobit. Test proto potřebuje samostatné schéma (`db/payments_schema.sql`, zatím nevytvořeno).
+
+### Měřidlo ze souboru (scratch_run.py, necommitováno)
+Schéma jako string v kódu, `INSERT` v cyklu, měření dotazem načteným z `checks/payments_no_duplicate.sql`, porovnání s `EXPECTED = 1`.
+
+**Chyby při psaní (kopírováno z terminálu):**
+- `[POZOROVÁNO]` `NameError: name 'count_by_key' is not defined`. Funkce existovala jen v jiném souboru.
+- `[POZOROVÁNO]` `UnboundLocalError: cannot access local variable 'actual' where it is not associated with a value`.
+- `[VÝKLAD]` Příčina: `actual = ...` a `conn.close()` byly odsazené uvnitř smyčky `for`. Pro `inserted=0` smyčka neběží a `actual` nevznikne. Pravidlo: `INSERT` patří do smyčky, měření ne.
+
+**Běh 3: správný dotaz z `checks/`**
+- Tip předem: 4 řádky, PASS jen `inserted=1`.
+- `[POZOROVÁNO]`
+```text
+vloženo=0 očekáváno=1 skutečně=0 -> FAIL
+vloženo=1 očekáváno=1 skutečně=1 -> PASS
+vloženo=2 očekáváno=1 skutečně=2 -> FAIL
+vloženo=3 očekáváno=1 skutečně=3 -> FAIL
+```
+
+**Běh 4: sabotáž vstupu (`INSERT` s `'ORD-1002'`, měřidlo hledá `'ORD-1001'`)**
+- Tip předem: 0 FAIL, 1 FAIL, 2 FAIL, 3 FAIL. Původní tip před kvízem byl „stejný výstup“, opravil jsem ho po úvaze nad `checks/`.
+- `[POZOROVÁNO]`
+```text
+vloženo=0 očekáváno=1 skutečně=0 -> FAIL
+vloženo=1 očekáváno=1 skutečně=0 -> FAIL
+vloženo=2 očekáváno=1 skutečně=0 -> FAIL
+vloženo=3 očekáváno=1 skutečně=0 -> FAIL
+```
+- `[VÝKLAD]` Všechny čtyři případy jsou červené, i `inserted=1`. Případy 2 a 3 jsou červené ze špatného důvodu: `skutečně=0` vypadá jako ztracený zápis, ale příčinou je překlep v testu. Červený test bez štítku může být regrese, nebo chyba testu, z výstupu se to nepozná.
+- `[VÝKLAD]` Kontrola s napevno vepsaným `'ORD-1001'` nevidí duplicity jiných objednávek.
+- `[OVĚŘIT]` Pokus se dvěma objednávkami (`ORD-1001` ×1, `ORD-1002` ×2): kontrola by měla zůstat zelená, i když `ORD-1002` je duplicitní.
+- `[OVĚŘIT]` Návrat `'ORD-1001'` a opakování běhu 3 (původní výstup se vrátil?).
+
+### Otevřené z dneška
+- `.gitignore`: odstranit řádek `payments_schema.sql` (soubor se má commitovat), scratch soubory zapsat jako `scratch_*.py`.
+- `git status`: ověřit, že žádný `scratch_*.py` není sledovaný.
+- Sabotáž: potvrdit, že test opravdu čte `checks/payments_no_duplicate.sql` (např. dočasná změna v souboru).
+- Parametrizace klíče (`:order_ref`) a `db/payments_schema.sql` (po vytvoření aktualizovat README).
