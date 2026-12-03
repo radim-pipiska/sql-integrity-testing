@@ -451,35 +451,35 @@ Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal c
 ## 12. Test jako kód nad databází (Python, `sqlite3`), 2. 12. 2026
 
 ### Prostředí
-- [POZOROVÁNO] Python 3.15.2, pip 26.2.2, domácí PC, VS Code + GitHub Desktop.
-- [POZOROVÁNO] `sqlite3` v Pythonu hlásí SQLite 3.53.4, CLI hlásilo 3.54.1 (dvě různé verze).
-- [HYPOTÉZA] Chování `PRAGMA` a zámků se může mezi verzemi lišit, neověřeno.
+- `[POZOROVÁNO]` Python 3.15.2, pip 26.2.2, domácí PC, VS Code + GitHub Desktop.
+- `[POZOROVÁNO]` `sqlite3` v Pythonu hlásí SQLite 3.53.4, CLI hlásilo 3.54.1 (dvě různé verze).
+- `[HYPOTÉZA]` Chování `PRAGMA` a zámků se může mezi verzemi lišit, neověřeno.
 
 ### Kostra testu (scratch_duplicate.py, necommitováno)
 Příprava stavu (`:memory:`, `CREATE TABLE`) → vložení N řádků → dotaz `COUNT(*)` → porovnání s očekáváním ze zadání (`EXPECTED = 1`), parametrizace `inserted` = 0, 1, 2, 3.
 
 ### Běh 1: správný dotaz
-- Tip předem: „1 skončí PASS“ [zapsáno nejasně, popisuje jen jeden řádek ze čtyř]
-- [POZOROVÁNO]
-```
+- Tip předem: Pouze případ `inserted=1` skončí PASS, zbývající případy (`0, 2, 3`) skončí FAIL.
+- `[POZOROVÁNO]`
+```text
 vloženo=0 očekáváno=1 skutečně=0 -> FAIL
 vloženo=1 očekáváno=1 skutečně=1 -> PASS
 vloženo=2 očekáváno=1 skutečně=2 -> FAIL
 vloženo=3 očekáváno=1 skutečně=3 -> FAIL
 ```
-- [VÝKLAD] Test umí selhat při ztrátě (0) i při duplicitě (2, 3).
+- `[VÝKLAD]` Test umí selhat při ztrátě (0) i při duplicitě (2, 3).
 
 ### Běh 2: sabotáž pomůcky (`count_by_key` vždy vrací 1)
 - Tip předem: 1, 1, 1, 1 (shodoval se s výsledkem)
-- [POZOROVÁNO]
-```
+- `[POZOROVÁNO]`
+```text
 vloženo=0 očekáváno=1 skutečně=1 -> PASS
 vloženo=1 očekáváno=1 skutečně=1 -> PASS
 vloženo=2 očekáváno=1 skutečně=1 -> PASS
 vloženo=3 očekáváno=1 skutečně=1 -> PASS
 ```
-- [VÝKLAD] [DOPLNIT VLASTNÍ ZÁVĚR: na čem všem test závisí?]
+- `[VÝKLAD]` **Výsledek testu závisí nejen na datech v databázi a finálním porovnání, ale i na správnosti samotného kontrolního dotazu a pomocného kódu.** Pokud je testovací dotaz napsaný špatně (například vrací napevno očekávanou hodnotu 1), test je falešně zelený (PASS). Tuto chybu v pomůcce odhalily až negativní scénáře (`0, 2, 3`), u kterých předem vím, že mají skončit FAIL – kdybych testoval jen pozitivní případ `inserted=1`, sabotáž bych vůbec nepoznal.
 
 ### Kolegův test (expected z databáze)
-- [VÝKLAD] `expected` i `actual` ze stejného dotazu → test neselže pro žádné `inserted`, neověřuje nic (falešně zelený). Očekávání musí pocházet ze vstupu nebo specifikace.
-- [OTÁZKA NA ANALYTIKA] Je `EXPECTED = 1` správně i pro opakované `POST`? (navazuje na `order_ref`, sekce 5)
+- `[VÝKLAD]` `expected` i `actual` ze stejného dotazu → test neselže pro žádné `inserted`, neověřuje nic (falešně zelený). Očekávání musí pocházet ze vstupu nebo specifikace.
+- `[OTÁZKA NA ANALYTIKA]` Je `EXPECTED = 1` správně i pro opakované `POST`? (navazuje na `order_ref`, sekce 5)

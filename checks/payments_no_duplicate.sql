@@ -5,4 +5,3 @@
 SELECT COUNT(*) AS pocet_vyskytu
 FROM payments
 WHERE order_ref = 'ORD-1001';
-
