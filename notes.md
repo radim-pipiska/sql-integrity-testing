@@ -448,7 +448,7 @@ Postup: smazaný `db/test.db`, nový prázdný `test.db` (`.databases` ukázal c
 
 ---
 
-## 12. Test jako kód nad databází (Python, `sqlite3`), 2.–3. 12. 2026
+## 12. Test jako kód nad databází (Python, `sqlite3`), 2.–4. 12. 2026
 
 ### Prostředí
 - `[POZOROVÁNO]` Python 3.15.2, pip 26.2.2, domácí PC, VS Code + GitHub Desktop.
@@ -498,7 +498,7 @@ hotovo
 ```
 - `[VÝKLAD]` `execute` odmítl celý skript s více příkazy (nespustil první a nezahodil zbytek). `executescript` proběhl a `payments.sql` vložil dva řádky.
 - `[OVĚŘIT]` Zda se to chová stejně v jiných verzích Pythonu (mám jen 3.15.2).
-- `[POZOROVÁNO]` `payments.sql` obsahuje schéma, dva `INSERT`y i kontrolní `SELECT`, takže po jeho načtení je v tabulce vždy 2 řádky a případ `inserted=0` nejde vyrobit. Test proto potřebuje samostatné schéma (`db/payments_schema.sql`, zatím nevytvořeno).
+- `[POZOROVÁNO]` `payments.sql` obsahuje schéma, dva `INSERT`y i kontrolní `SELECT`, takže po jeho načtení jsou v tabulce vždy 2 řádky a případ `inserted=0` nejde vyrobit. Proto vzniklo samostatné schéma `db/payments_schema.sql` (viz níže).
 
 ### Měřidlo ze souboru (scratch_run.py, necommitováno)
 Schéma jako string v kódu, `INSERT` v cyklu, měření dotazem načteným z `checks/payments_no_duplicate.sql`, porovnání s `EXPECTED = 1`.
@@ -528,12 +528,43 @@ vloženo=2 očekáváno=1 skutečně=0 -> FAIL
 vloženo=3 očekáváno=1 skutečně=0 -> FAIL
 ```
 - `[VÝKLAD]` Všechny čtyři případy jsou červené, i `inserted=1`. Případy 2 a 3 jsou červené ze špatného důvodu: `skutečně=0` vypadá jako ztracený zápis, ale příčinou je překlep v testu. Červený test bez štítku může být regrese, nebo chyba testu, z výstupu se to nepozná.
-- `[VÝKLAD]` Kontrola s napevno vepsaným `'ORD-1001'` nevidí duplicity jiných objednávek.
-- `[OVĚŘIT]` Pokus se dvěma objednávkami (`ORD-1001` ×1, `ORD-1002` ×2): kontrola by měla zůstat zelená, i když `ORD-1002` je duplicitní.
-- `[OVĚŘIT]` Návrat `'ORD-1001'` a opakování běhu 3 (původní výstup se vrátil?).
+- `[POZOROVÁNO]` Po návratu na `'ORD-1001'` se vrátil výstup jako u běhu 3 (4 řádky, PASS jen `inserted=1`).
 
-### Otevřené z dneška
-- `.gitignore`: odstranit řádek `payments_schema.sql` (soubor se má commitovat), scratch soubory zapsat jako `scratch_*.py`.
-- `git status`: ověřit, že žádný `scratch_*.py` není sledovaný.
-- Sabotáž: potvrdit, že test opravdu čte `checks/payments_no_duplicate.sql` (např. dočasná změna v souboru).
-- Parametrizace klíče (`:order_ref`) a `db/payments_schema.sql` (po vytvoření aktualizovat README).
+### Běh 5: sabotáž souboru v `checks/` (`'ORD-1001'` → `'ORD-9999'`), 4. 12. 2026
+- Cíl: dokázat, že test používá obsah souboru `checks/payments_no_duplicate.sql`.
+- Tip předem: 0 FAIL, 1 FAIL, 2 FAIL, 3 FAIL.
+- `[POZOROVÁNO]`
+```text
+vloženo=0 očekáváno=1 skutečně=0 -> FAIL
+vloženo=1 očekáváno=1 skutečně=0 -> FAIL
+vloženo=2 očekáváno=1 skutečně=0 -> FAIL
+vloženo=3 očekáváno=1 skutečně=0 -> FAIL
+```
+- `[POZOROVÁNO]` Po vrácení souboru: `git diff checks/payments_no_duplicate.sql` bez výstupu (soubor je jako původní). Výstup `scratch_run.py` po návratu odpovídá běhu 3.
+- `[VÝKLAD]` Změna obsahu souboru změnila výsledek, takže skript dotaz ze souboru opravdu používá. Přejmenování souboru by dokázalo jen to, že se čte, ne že se výsledek použije.
+
+### Schéma do souboru
+- `[POZOROVÁNO]` `db/payments_schema.sql` (241 B, 4. 12. 2026) obsahuje jen `DROP TABLE IF EXISTS` a `CREATE TABLE payments`, bez dat a bez `SELECT`. `payments.sql` zůstal beze změny.
+- `[POZOROVÁNO]` `git status`: soubor je *Untracked* (`.gitignore` ho neignoruje, obsahuje jen `*.db` a `scratch_*.py`), mezi změnami není žádný `scratch_*.py`.
+
+### Běh 6: dvě objednávky (scratch_two.py, necommitováno)
+- Vstup: `ORD-1001` ×1, `ORD-1002` ×2. Schéma načteno ze souboru `db/payments_schema.sql`. Měřidlo hledá jen `'ORD-1001'`.
+- Tip předem: stav `ORD-1001, 1` a `ORD-1002, 2`, k tomu verdikty `ORD-1001 PASS` a `ORD-1002 FAIL`. Tip tak míchal stav tabulky s verdiktem. Skript vypíše jeden verdikt za měřidlo, ne za každou objednávku.
+- `[POZOROVÁNO]`
+```text
+stav tabulky: [('ORD-1001', 1), ('ORD-1002', 2)]
+očekáváno=1 skutečně=1 -> PASS
+```
+- `[VÝKLAD]` Měřidlo je zelené, přestože `ORD-1002` je v tabulce dvakrát. Tvrzení „test hlídá duplicity“ proto neplatí obecně. Přesnější je „test hlídá počet záznamů pro jeden zadaný klíč“.
+
+### Úvahy k dalšímu kroku
+- `[VÝKLAD]` Zelený test znamená jen to, že prošla konkrétní kontrola, ne že je databáze v pořádku.
+- `[HYPOTÉZA]` Agregační měřidlo přes celou tabulku (`GROUP BY order_ref HAVING COUNT(*) > 1`, vnější `SELECT COUNT(*)`) vrátí vždy jedno číslo, ale nad prázdnou tabulkou vrátí `0`, tedy „bez duplicit“. Ztracený zápis by zůstal zelený. Kontrola proto potřebuje druhé číslo (počet očekávaných řádků, nebo `COUNT(DISTINCT order_ref)`), podobně jako u osiřelých řádků v sekci 7.
+- `[OVĚŘIT]` Sabotáž agregačního dotazu na stavech: prázdná tabulka, bez duplicit, duplicita u libovolného klíče.
+
+### Otevřené
+- Commit: `notes.md` a `db/payments_schema.sql`.
+- Parametrizace klíče (`:order_ref`) v `checks/`, v CLI přes `.parameter set` `[OVĚŘIT]`.
+- Čistý test `tests/test_payments_no_duplicate.py` (schéma i měřidlo ze souborů, bez TODO a scratch názvů).
+- README: doplnit sekci o Python testu a odkaz na `db/payments_schema.sql`.
+- `[OVĚŘIT]` Dostupnost `pytest` pro Python 3.15.
