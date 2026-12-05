@@ -21,6 +21,7 @@ Stav k 5. 12. 2026, rozpracováno.
   * `payments_no_duplicate_all.sql`: počet klíčů a počet duplicitních klíčů přes celou tabulku `payments`, vždy jeden řádek
   * `order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`: potřebují `schema_fk.sql`
   * `null_in_parent_demo.sql`, `join_fanout_demo.sql`: samostatné, pracují s dočasnými tabulkami
+  * [`tests/`](tests/): `test_payments_no_duplicate_all.py`, pytest test samotného měřidla (pět scénářů, očekávání zapsaná ručně)
 
 ## Hlavní zjištění
 
@@ -35,6 +36,7 @@ Stav k 5. 12. 2026, rozpracováno.
 9. **`LEFT JOIN` zdvojuje řádky, když rodičovský klíč není unikátní.** Na dočasných tabulkách: `COUNT(*)` bez `JOIN` `1`, s `JOIN` `2`, po druhé položce `2` a `4` (zdvojení se násobí). `COUNT(DISTINCT)` nad unikátním `id` položky zdvojení obejde, nad opakující se hodnotou skutečnou duplicitu schová. V mém schématu to nehrozí (spojuje se přes primární klíč).
 10. **Test reprodukovatelnosti odhalil chybu v mém repozitáři.** Skript `payments_autoinc.sql` vytvářel jinou tabulku (`payments_u`), než popisovalo README. Z prázdné databáze se proto dá znovu postavit jen to, co skripty skutečně vytvoří.
 11. **Test v kódu: měřidlo a soudce jsou dvě různé věci.** SQL soubor z `checks/` měří, Python porovnává s očekáváním **ze zadání**, ne z databáze ani ze vstupu (`len(...)` by u ztraceného zápisu vyšlo `0` a test by byl falešně zelený). Kontrola jednoho klíče nevidí duplicity jiných objednávek. Kontrola přes celou tabulku vrací dvě čísla (počet klíčů a počet duplicitních klíčů), protože duplicity samy neodhalí ztracený zápis. Bez `COALESCE` vrátila na prázdné tabulce `NULL`, v Pythonu `None`.
+12. **Test měřidla má jiné očekávání než kontrola dat.** Kontrola dat je červená, když najde vadu. Test měřidla je zelený, když vadu najde. Duplicitní scénáře jsou jediné, které prokážou, že měřidlo funguje: při sabotáži `pocet > 5` zčervenaly právě ony, zatímco tři scénáře bez duplicity zůstaly zelené.
 
 ## Jak pracuji
 
@@ -53,11 +55,17 @@ Stav k 5. 12. 2026, rozpracováno.
 5. Kontrolní dotazy z `checks/` načtete například `.read ../checks/order_items_integrity.sql`. Potřebné schéma je uvedeno výše u každého souboru.
 6. Postupujte podle dotazů v `notes.md`.
 
-Python skripty ze sekcí 12 a 13 jsou zatím pracovní (`scratch_*.py`, nejsou v repozitáři). Čistý test, který čte `db/payments_schema.sql` a soubory z `checks/`, teprve vznikne.
+### Jak spustit testy (Python)
+
+Pracovní skripty ze sekcí 12 a 13 (`scratch_*.py`) v repozitáři nejsou. Čistý test měřidla je ve složce `tests/`:
+
+1. Nainstalujte pytest: `python -m pip install pytest`
+2. Z **kořene repozitáře** (cesty jsou relativní) spusťte: `python -m pytest tests -v`
+
+Očekávaný výsledek: `5 passed`. Sabotáž (změna `pocet > 1` na `pocet > 5` v `checks/payments_no_duplicate_all.sql`) musí zčervenat dva scénáře s duplicitou, viz sekce 14 v `notes.md`.
 
 ## Plánováno
 
-* čistý Python test ve složce `tests/` (schéma i měřidlo ze souborů, očekávaný verdikt u každého případu)
 * `UPDATE` a `DELETE` při zapnutých cizích klíčích
 * ověření stavu po asynchronním zpracování (polling s limitem, sabotáž řádku, který se nikdy neobjeví)
 * `SELECT changes();` (počet smazaných řádků)

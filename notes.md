@@ -564,7 +564,9 @@ očekáváno=1 skutečně=1 -> PASS
 ### Otevřené
 - Parametrizace klíče (`:order_ref`) v `checks/`, v CLI přes `.parameter set` `[OVĚŘIT]`.
 - Čistý test `tests/test_payments_no_duplicate.py` (schéma i měřidlo ze souborů, očekávaný verdikt u každého případu, bez scratch názvů).
-- `[OVĚŘIT]` Dostupnost `pytest` pro Python 3.15.
+- `[POZOROVÁNO]` Dostupnost `pytest` pro Python 3.15.
+
+---
 
 ## 13. Měřidlo přes celou tabulku (`checks/payments_no_duplicate_all.sql`), 5. 12. 2026
 
@@ -577,7 +579,7 @@ Měřidlo vrací vždy jeden řádek se dvěma čísly: `pocet_klicu` (kolik rů
 - `[VÝKLAD]` Očekávání má být počet **objednávek** ze zadání (2 a 1), takže oba případy byly červené podruhé ze špatného důvodu. Příčina: zadání bylo nejednoznačné („počet objednávek, které jsi vložil“ šlo vyložit i jako počet řádků). Zadání od mentora i od AI se kontroluje stejně jako kód.
 - `[VÝKLAD]` Očekávání spočítané z `len(orders)` by u ztraceného zápisu (vloženo 0) vyšlo `0` a test by byl falešně zelený.
 
-### Běh 7b: soudce s ručně zapsaným očekáváním, pět případů
+### Běh 7b: soudce s ručně zapsaným očekáváním, pět případů ([výstup](screenshots/Run7b_scratch_all.png))
 - Případy: `(název, vložené objednávky, ocekavane_klice)`, nově pátý `("ztracený zápis", [], 1)`. Verdikt je rozdělený na dvě podmínky (klíče, duplicity).
 - Můj tip před spuštěním:
 
@@ -602,33 +604,88 @@ Případ: ORD-1001 x3 | stav tabulky: [('ORD-1001', 3)]
 Případ: ztracený zápis | stav tabulky: []
   -> klíče: očekáváno=1, skutečně=0 [FAIL] | duplicity: očekáváno=0, skutečně=0 [OK]
 ```
+- `[POZOROVÁNO]` Výstup odpovídá mému tipu ve všech pěti případech.
 
-U každého případu soudce hodnotí dvě věci:
-* **Podmínka 1 (klíče):** sedí `pocet_klicu == ocekavane_klice`?
-* **Podmínka 2 (duplicity):** je `pocet_duplicit == 0`?
+`/AI` Vyhodnocení po běhu (tabulka vznikla s pomocí AI **po** spuštění, není to tip předem):
 
-| Případ | Reálně vloženo (`orders`) | `ocekavane_klice` | Stav `klíče` | Stav `duplicity` | Celkový výsledek |
+| Případ | Reálně vloženo | `ocekavane_klice` | Klíče | Duplicity | Co selže |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| 1. `prázdná` | `[]` (0 klíčů, 0 duplicit) | `0` | **OK** (`0 == 0`) | **OK** (`0 == 0`) | nic neselže (vše OK) |
-| 2. `ORD-1001 x1` | `["ORD-1001"]` (1 klíč, 0 duplicit) | `1` | **OK** (`1 == 1`) | **OK** (`0 == 0`) | nic neselže (vše OK) |
-| 3. `ORD-1001 x1 + ORD-1002 x2` | `["ORD-1001", "ORD-1002", "ORD-1002"]` (2 klíče, 1 duplicita) | `2` | **OK** (`2 == 2`) | **FAIL** (`1 != 0`) | selžou **duplicity** |
-| 4. `ORD-1001 x3` | `["ORD-1001", "ORD-1001", "ORD-1001"]` (1 klíč, 1 duplicita) | `1` | **OK** (`1 == 1`) | **FAIL** (`1 != 0`) | selžou **duplicity** |
-| 5. `ztracený zápis` | `[]` (0 klíčů, 0 duplicit) | `1` | **FAIL** (`0 != 1`) | 
+| 1. prázdná | `[]` (0 klíčů, 0 duplicit) | `0` | OK (`0 == 0`) | OK (`0 == 0`) | nic |
+| 2. `ORD-1001 x1` | `["ORD-1001"]` (1 klíč, 0 duplicit) | `1` | OK (`1 == 1`) | OK (`0 == 0`) | nic |
+| 3. `ORD-1001 x1 + ORD-1002 x2` | `["ORD-1001", "ORD-1002", "ORD-1002"]` (2 klíče, 1 duplicita) | `2` | OK (`2 == 2`) | FAIL (`1 != 0`) | duplicity |
+| 4. `ORD-1001 x3` | `["ORD-1001", "ORD-1001", "ORD-1001"]` (1 klíč, 1 duplicita) | `1` | OK (`1 == 1`) | FAIL (`1 != 0`) | duplicity |
+| 5. ztracený zápis | `[]` (0 klíčů, 0 duplicit) | `1` | FAIL (`0 != 1`) | OK (`0 == 0`) | klíče |
 
 - `[VÝKLAD]` Každá chyba zčervená na své podmínce: duplicita na `duplicity`, ztracený zápis na `klíče`. Sám by žádný ze dvou sloupců nestačil (`pocet_duplicit` je u ztraceného zápisu `0`, jako v sekci 3, dotaz 4).
 - `[VÝKLAD]` FAIL u případů 3 a 4 je očekávaný: simulujeme vadu a kontrola ji má najít.
 
-### Běh 7c: sabotáž, odstranění `COALESCE`
-- Tip předem: změní se prázdná tabulka (případy 1 a 5), `SUM` vrátí `NULL`, v Pythonu `None`, a podmínka `None == 0` selže.
+### Běh 7c: sabotáž, odstranění `COALESCE` ([výstup](screenshots/Run7c_sabotage.png))
+- Můj tip před sabotáží: změní se prázdná tabulka (případy 1 a 5), `SUM` vrátí `NULL`, v Pythonu `None`, a podmínka `None == 0` selže.
 - `[POZOROVÁNO]` U případů 1 a 5 `duplicity: očekáváno=0, skutečně=None [FAIL]`, ostatní řádky beze změny.
 - `[VÝKLAD]` Případ 5 byl červený už kvůli klíčům, takže `COALESCE` jednoznačně prokazuje jen případ 1 (`prázdná`, který byl předtím zelený).
 - `[HYPOTÉZA]` Chybějící `COALESCE` se projevil hlasitě jen proto, že soudce píše `duplicity == 0`. Soudce ve tvaru `not duplicity` by `None` přijal jako úspěch. `[OVĚŘIT]` sabotáží soudce.
-- `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil (obsah s `COALESCE` odeslán ke kontrole). `git diff` to **nedokazuje**, protože soubor byl v té chvíli untracked. Od commitu platí `git diff` jako kontrola vrácení.
+- `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil. `git diff` to u této sabotáže **nedokazuje**, protože soubor byl v té chvíli untracked. Důkazem je jen obsah souboru odeslaný ke kontrole. Od commitu platí `git diff` jako kontrola vrácení.
 
 ### Co je `/AI`
-- `/AI` Tabulka hodnocení testů byla navržena s pomocí AI (původní verze tipů před spuštěním je na začátku běhu 7b). 
+- `/AI` Tabulka vyhodnocení v běhu 7b vznikla s pomocí AI po spuštění. Můj tip před spuštěním je tabulka výše.
 - `/AI` Skript `scratch_all.py` (úprava po mé opravě zadání) vznikl s pomocí AI. Ověřeno: spuštěním pěti případů proti očekávání zapsanému ručně a sabotáží `COALESCE` (běh 7c). Případ „ztracený zápis“ hlídá, že očekávání nevzniklo z `len(orders)`.
 
 ### Limity měřidla
 - `[VÝKLAD]` `pocet_duplicit` počítá klíče s víc než jedním výskytem, ne přebytečné řádky (`ORD-1001` ×3 dává `1`, ne `2`).
 - `[OTÁZKA NA ANALYTIKA]` Jsou duplicitní klíče vždy chyba, nebo se pro některé typy plateb opakování `order_ref` povoluje?
+
+---
+
+## 14. Test měřidla v pytestu (`tests/test_payments_no_duplicate_all.py`), 5. 12. 2026
+
+Cíl: stejné měřidlo jako v sekci 13, ale testované samo. Test vloží známý stav, spustí `checks/payments_no_duplicate_all.sql` a porovná obě čísla s očekáváním **zapsaným ručně**. Zelená zde znamená „měřidlo vidí, co má“, ne „v databázi nejsou duplicity“. Proto je u duplicitních scénářů očekávání `pocet_duplicit = 1` (v `scratch_all.py` bylo `0` a FAIL znamenal nalezenou vadu).
+
+### Prostředí
+- `[POZOROVÁNO]` `python -m pytest --version` před instalací:
+```text
+C:\Users\radim\AppData\Local\Programs\Python\Python315\python.exe: No module named pytest
+```
+- `[POZOROVÁNO]` Po `python -m pip install pytest` a `python -m pytest --version`: `pytest 9.2.0` ([výstup](screenshots/Pytest_module_install.png)). V hlavičce běhu: Python 3.15.2, pytest-9.2.0, pluggy-1.7.0.
+- Spouští se z kořene repozitáře: `python -m pytest tests -v` (cesty k souborům jsou relativní).
+
+### Scénáře (očekávání zapsaná ručně ze zadání)
+
+| Scénář | Data v tabulce | pocet_klicu | pocet_duplicit |
+| --- | --- | --- | --- |
+| prazdna_tabulka | nic | 0 | 0 |
+| jedna_objednavka | ORD-1001 x1 | 1 | 0 |
+| dve_ruzne_objednavky | ORD-1001 x1, ORD-1002 x1 | 2 | 0 |
+| duplicita_u_druhe | ORD-1001 x1, ORD-1002 x2 | 2 | 1 |
+| triplicita_stejne | ORD-1001 x3 | 1 | 1 |
+
+### Běh 8a: správné měřidlo
+- Tip předem: 5× PASSED, souhrn `5 passed`.
+- `[POZOROVÁNO]` ([výstup](screenshots/Run8a_pytest_green.png))
+```text
+collected 5 items
+tests/test_payments_no_duplicate_all.py::test_meridlo[prazdna_tabulka] PASSED
+tests/test_payments_no_duplicate_all.py::test_meridlo[jedna_objednavka] PASSED
+tests/test_payments_no_duplicate_all.py::test_meridlo[dve_ruzne_objednavky] PASSED
+tests/test_payments_no_duplicate_all.py::test_meridlo[duplicita_u_druhe] PASSED
+tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] PASSED
+5 passed in 0.16s
+```
+
+### Běh 8b: sabotáž měřidla (`pocet > 1` → `pocet > 5`)
+- Tip předem: zčervenají jen `duplicita_u_druhe` a `triplicita_stejne`, první tři zůstanou zelené.
+- `[POZOROVÁNO]` ([výstup](screenshots/Run8b_pytest_sabotage.png))
+```text
+FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[duplicita_u_druhe] - AssertionError: Scénář 'duplicita_u_druhe': očekáváno 1 duplicit, ale měřidlo vrátilo 0
+FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] - AssertionError: Scénář 'triplicita_stejne': očekáváno 1 duplicit, ale měřidlo vrátilo 0
+2 failed, 3 passed in 0.17s
+```
+- `[POZOROVÁNO]` Selhal vždy až druhý `assert` (duplicity). První (klíče) prošel, protože `pocet_klicu` na podmínce `pocet > 5` nezávisí. Hláška proto ukazuje přesně, kterou část měřidla sabotáž rozbila.
+- `[VÝKLAD]` Tři ze tří zelených scénářů sabotáž nepoznají. Test s jen scénáři 1 až 3 by zůstal zelený i s rozbitým měřidlem. Duplicitní scénáře jsou jediné, co dokazuje, že měřidlo duplicity vidí.
+- `[POZOROVÁNO]` po vrácení souboru: výstup git diff checks/payments_no_duplicate_all.sql (prázdný) a python -m pytest tests -v (5 passed)
+
+### Co sabotáž neprokáže
+- `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, odkud se vzala očekávaná čísla. To se ověřuje čtením kódu: v `SCENARIOS` musí být čísla zapsaná ručně, ne `len(...)` ani `set(...)` nad `orders`.
+- `[OVĚŘIT]` Sabotáž odstraněním `COALESCE`: tip je, že zčervená `prazdna_tabulka` (`None` místo `0`).
+
+### Co je `/AI`
+- `/AI` Kostra testu (import, `parametrize`, struktura `test_meridlo`) vznikla v konverzaci s AI. Scénáře a očekávaná čísla jsem napsal sám před spuštěním a ověřil sabotáží (běh 8b).

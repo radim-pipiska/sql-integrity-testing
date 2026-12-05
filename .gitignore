@@ -1,2 +1,4 @@
 *.db
 scratch_*.py
+.pytest_cache/
+__pycache__/
