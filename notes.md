@@ -613,7 +613,8 @@ Případ: ztracený zápis | stav tabulky: []
 - `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil (obsah s `COALESCE` odeslán ke kontrole). `git diff` to **nedokazuje**, protože soubor byl v té chvíli untracked. Od commitu platí `git diff` jako kontrola vrácení.
 
 ### Co je `/AI`
-- `[DOPLNIT: které části scratch_all.py nebo tipů vznikly s pomocí AI a jak jsem je ověřil]`
+- `/AI` Tabulka tipů pro pět případů byla upravena pomocí AI (původní verze: [kde je zapsaná]).
+- `/AI` Skript `scratch_all.py` (úprava po opravě zadání) vznikl s pomocí AI. Ověřeno: spuštěním pěti případů proti očekávání zapsanému ručně a sabotáží `COALESCE` (běh 7c). Případ „ztracený zápis“ hlídá, že očekávání nevzniklo z `len(orders)`.
 
 ### Limity měřidla
 - `[VÝKLAD]` `pocet_duplicit` počítá klíče s víc než jedním výskytem, ne přebytečné řádky (`ORD-1001` ×3 dává `1`, ne `2`).
