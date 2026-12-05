@@ -602,6 +602,19 @@ Případ: ORD-1001 x3 | stav tabulky: [('ORD-1001', 3)]
 Případ: ztracený zápis | stav tabulky: []
   -> klíče: očekáváno=1, skutečně=0 [FAIL] | duplicity: očekáváno=0, skutečně=0 [OK]
 ```
+
+U každého případu soudce hodnotí dvě věci:
+* **Podmínka 1 (klíče):** sedí `pocet_klicu == ocekavane_klice`?
+* **Podmínka 2 (duplicity):** je `pocet_duplicit == 0`?
+
+| Případ | Reálně vloženo (`orders`) | `ocekavane_klice` | Stav `klíče` | Stav `duplicity` | Celkový výsledek |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| 1. `prázdná` | `[]` (0 klíčů, 0 duplicit) | `0` | **OK** (`0 == 0`) | **OK** (`0 == 0`) | nic neselže (vše OK) |
+| 2. `ORD-1001 x1` | `["ORD-1001"]` (1 klíč, 0 duplicit) | `1` | **OK** (`1 == 1`) | **OK** (`0 == 0`) | nic neselže (vše OK) |
+| 3. `ORD-1001 x1 + ORD-1002 x2` | `["ORD-1001", "ORD-1002", "ORD-1002"]` (2 klíče, 1 duplicita) | `2` | **OK** (`2 == 2`) | **FAIL** (`1 != 0`) | selžou **duplicity** |
+| 4. `ORD-1001 x3` | `["ORD-1001", "ORD-1001", "ORD-1001"]` (1 klíč, 1 duplicita) | `1` | **OK** (`1 == 1`) | **FAIL** (`1 != 0`) | selžou **duplicity** |
+| 5. `ztracený zápis` | `[]` (0 klíčů, 0 duplicit) | `1` | **FAIL** (`0 != 1`) | 
+
 - `[VÝKLAD]` Každá chyba zčervená na své podmínce: duplicita na `duplicity`, ztracený zápis na `klíče`. Sám by žádný ze dvou sloupců nestačil (`pocet_duplicit` je u ztraceného zápisu `0`, jako v sekci 3, dotaz 4).
 - `[VÝKLAD]` FAIL u případů 3 a 4 je očekávaný: simulujeme vadu a kontrola ji má najít.
 
@@ -613,7 +626,8 @@ Případ: ztracený zápis | stav tabulky: []
 - `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil (obsah s `COALESCE` odeslán ke kontrole). `git diff` to **nedokazuje**, protože soubor byl v té chvíli untracked. Od commitu platí `git diff` jako kontrola vrácení.
 
 ### Co je `/AI`
-- `/AI` Skript `scratch_all.py` (úprava po opravě zadání) vznikl s pomocí AI. Ověřeno: spuštěním pěti případů proti očekávání zapsanému ručně a sabotáží `COALESCE` (běh 7c). Případ „ztracený zápis“ hlídá, že očekávání nevzniklo z `len(orders)`.
+- `/AI` Tabulka tipů pro pět případů byla upravena pomocí AI (původní verze tipů před spuštěním viz Běh 7b). 
+- `/AI` Skript `scratch_all.py` (úprava po mé opravě zadání) vznikl s pomocí AI. Ověřeno: spuštěním pěti případů proti očekávání zapsanému ručně a sabotáží `COALESCE` (běh 7c). Případ „ztracený zápis“ hlídá, že očekávání nevzniklo z `len(orders)`.
 
 ### Limity měřidla
 - `[VÝKLAD]` `pocet_duplicit` počítá klíče s víc než jedním výskytem, ne přebytečné řádky (`ORD-1001` ×3 dává `1`, ne `2`).
