@@ -626,7 +626,7 @@ U každého případu soudce hodnotí dvě věci:
 - `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil (obsah s `COALESCE` odeslán ke kontrole). `git diff` to **nedokazuje**, protože soubor byl v té chvíli untracked. Od commitu platí `git diff` jako kontrola vrácení.
 
 ### Co je `/AI`
-- `/AI` Tabulka hodnocení testů byla upravena pomocí AI (původní verze tipů před spuštěním viz Běh 7b). 
+- `/AI` Tabulka hodnocení testů byla navržena s pomocí AI (původní verze tipů před spuštěním je na začátku běhu 7b). 
 - `/AI` Skript `scratch_all.py` (úprava po mé opravě zadání) vznikl s pomocí AI. Ověřeno: spuštěním pěti případů proti očekávání zapsanému ručně a sabotáží `COALESCE` (běh 7c). Případ „ztracený zápis“ hlídá, že očekávání nevzniklo z `len(orders)`.
 
 ### Limity měřidla
