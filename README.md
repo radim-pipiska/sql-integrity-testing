@@ -1,10 +1,10 @@
 # sql-integrity-testing
 
-Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci, a ne jen odpověď služby. Praktické pokusy v SQLite (příkazová řádka `sqlite3`, verze 3.54.1) s doslovnými výstupy, sabotážemi a rozlišením, co je pozorování a co jen hypotéza.
+Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci, a ne jen odpověď služby. Praktické pokusy v SQLite (příkazová řádka `sqlite3` 3.54.1 a Python 3.15.2 s modulem `sqlite3`, který hlásil SQLite 3.53.4) s doslovnými výstupy, sabotážemi a rozlišením, co je pozorování a co jen hypotéza.
 
 > **Důležité:** všechna data jsou **simulovaná ručními `INSERT`y**. Repozitář netestuje žádné reálné API ani produkční databázi. Pozorování se týká chování SQLite a mých dotazů, ne nějaké služby.
 
-Stav k 1. 12. 2026, rozpracováno.
+Stav k 5. 12. 2026, rozpracováno.
 
 ## Obsah
 
@@ -12,11 +12,13 @@ Stav k 1. 12. 2026, rozpracováno.
 * [`screenshots/`](screenshots/): výstupy z terminálu, na které se `notes.md` odkazuje.
 * [`db/`](db/): schémata, ze kterých se tabulky dají vytvořit znovu:
   * `payments.sql`: tabulka `payments` bez `AUTOINCREMENT` a dva řádky `ORD-1001` (simulace dvojího `POST`). Po načtení vypíše `cnt = 2`.
+  * `payments_schema.sql`: jen schéma `payments` bez dat a bez dotazu (pro testy v Pythonu, které si data vkládají samy)
   * `payments_autoinc.sql`: tabulka `payments` s `AUTOINCREMENT`. Načítá se **místo** `payments.sql` (oba skripty tabulku `payments` znovu vytvoří).
   * `payments_unique.sql`: tabulka `payments_u` s `UNIQUE` na `order_ref`
   * `schema_fk.sql`: `orders` a `order_items` (cizí klíče a osiřelé záznamy)
 * [`checks/`](checks/): kontrolní dotazy a malé ukázky:
-  * `payments_no_duplicate.sql`: potřebuje tabulku `payments` (`payments.sql`)
+  * `payments_no_duplicate.sql`: počet záznamů pro jeden klíč (`ORD-1001`), potřebuje tabulku `payments`
+  * `payments_no_duplicate_all.sql`: počet klíčů a počet duplicitních klíčů přes celou tabulku `payments`, vždy jeden řádek
   * `order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`: potřebují `schema_fk.sql`
   * `null_in_parent_demo.sql`, `join_fanout_demo.sql`: samostatné, pracují s dočasnými tabulkami
 
@@ -32,6 +34,7 @@ Stav k 1. 12. 2026, rozpracováno.
 8. **Druhé spojení nevidí neuloženou transakci** (`0`, po `COMMIT` `1`) a zápis z něj při cizí otevřené transakci skončil `database is locked`. Test, který se dotáže hned po volání API, může vidět starý stav, a proto potřebuje polling s limitem, ne pevnou pauzu.
 9. **`LEFT JOIN` zdvojuje řádky, když rodičovský klíč není unikátní.** Na dočasných tabulkách: `COUNT(*)` bez `JOIN` `1`, s `JOIN` `2`, po druhé položce `2` a `4` (zdvojení se násobí). `COUNT(DISTINCT)` nad unikátním `id` položky zdvojení obejde, nad opakující se hodnotou skutečnou duplicitu schová. V mém schématu to nehrozí (spojuje se přes primární klíč).
 10. **Test reprodukovatelnosti odhalil chybu v mém repozitáři.** Skript `payments_autoinc.sql` vytvářel jinou tabulku (`payments_u`), než popisovalo README. Z prázdné databáze se proto dá znovu postavit jen to, co skripty skutečně vytvoří.
+11. **Test v kódu: měřidlo a soudce jsou dvě různé věci.** SQL soubor z `checks/` měří, Python porovnává s očekáváním **ze zadání**, ne z databáze ani ze vstupu (`len(...)` by u ztraceného zápisu vyšlo `0` a test by byl falešně zelený). Kontrola jednoho klíče nevidí duplicity jiných objednávek. Kontrola přes celou tabulku vrací dvě čísla (počet klíčů a počet duplicitních klíčů), protože duplicity samy neodhalí ztracený zápis. Bez `COALESCE` vrátila na prázdné tabulce `NULL`, v Pythonu `None`.
 
 ## Jak pracuji
 
@@ -50,8 +53,11 @@ Stav k 1. 12. 2026, rozpracováno.
 5. Kontrolní dotazy z `checks/` načtete například `.read ../checks/order_items_integrity.sql`. Potřebné schéma je uvedeno výše u každého souboru.
 6. Postupujte podle dotazů v `notes.md`.
 
+Python skripty ze sekcí 12 a 13 jsou zatím pracovní (`scratch_*.py`, nejsou v repozitáři). Čistý test, který čte `db/payments_schema.sql` a soubory z `checks/`, teprve vznikne.
+
 ## Plánováno
 
+* čistý Python test ve složce `tests/` (schéma i měřidlo ze souborů, očekávaný verdikt u každého případu)
 * `UPDATE` a `DELETE` při zapnutých cizích klíčích
 * ověření stavu po asynchronním zpracování (polling s limitem, sabotáž řádku, který se nikdy neobjeví)
 * `SELECT changes();` (počet smazaných řádků)

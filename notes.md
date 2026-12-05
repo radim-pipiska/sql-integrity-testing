@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 1. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby.
+Stav k 5. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -559,12 +559,62 @@ očekáváno=1 skutečně=1 -> PASS
 
 ### Úvahy k dalšímu kroku
 - `[VÝKLAD]` Zelený test znamená jen to, že prošla konkrétní kontrola, ne že je databáze v pořádku.
-- `[HYPOTÉZA]` Agregační měřidlo přes celou tabulku (`GROUP BY order_ref HAVING COUNT(*) > 1`, vnější `SELECT COUNT(*)`) vrátí vždy jedno číslo, ale nad prázdnou tabulkou vrátí `0`, tedy „bez duplicit“. Ztracený zápis by zůstal zelený. Kontrola proto potřebuje druhé číslo (počet očekávaných řádků, nebo `COUNT(DISTINCT order_ref)`), podobně jako u osiřelých řádků v sekci 7.
-- `[OVĚŘIT]` Sabotáž agregačního dotazu na stavech: prázdná tabulka, bez duplicit, duplicita u libovolného klíče.
+- Hypotéza o agregačním měřidle (druhé číslo kvůli prázdné tabulce) je vyzkoušena v sekci 13.
 
 ### Otevřené
-- Commit: `notes.md` a `db/payments_schema.sql`.
 - Parametrizace klíče (`:order_ref`) v `checks/`, v CLI přes `.parameter set` `[OVĚŘIT]`.
-- Čistý test `tests/test_payments_no_duplicate.py` (schéma i měřidlo ze souborů, bez TODO a scratch názvů).
-- README: doplnit sekci o Python testu a odkaz na `db/payments_schema.sql`.
+- Čistý test `tests/test_payments_no_duplicate.py` (schéma i měřidlo ze souborů, očekávaný verdikt u každého případu, bez scratch názvů).
 - `[OVĚŘIT]` Dostupnost `pytest` pro Python 3.15.
+
+## 13. Měřidlo přes celou tabulku (`checks/payments_no_duplicate_all.sql`), 5. 12. 2026
+
+Měřidlo vrací vždy jeden řádek se dvěma čísly: `pocet_klicu` (kolik různých `order_ref` je v tabulce) a `pocet_duplicit` (kolik z nich je víc než jednou). `COALESCE` kolem `SUM` hlídá prázdnou tabulku (sekce 8). Soudce je v Pythonu (`scratch_all.py`, necommitováno): porovná `pocet_klicu` s očekáváním **zapsaným ručně ze zadání** a `pocet_duplicit` s `0`.
+
+### Běh 7a: první verze soudce (špatné očekávání)
+- Tip předem (čtyři stavy, osm čísel): `0/0`, `1/0`, `2/1`, `1/1`.
+- `[POZOROVÁNO]` Všech osm čísel sedělo (měřidlo, tedy SQL, bylo správně).
+- `[POZOROVÁNO]` Soudce počítal `ocekavane_klice = len(orders)`, tedy počet vložených **řádků**. Případ 3 vyšel `klíče očekáváno=3, skutečně=2` a případ 4 `očekáváno=3, skutečně=1`, oba FAIL.
+- `[VÝKLAD]` Očekávání má být počet **objednávek** ze zadání (2 a 1), takže oba případy byly červené podruhé ze špatného důvodu. Příčina: zadání bylo nejednoznačné („počet objednávek, které jsi vložil“ šlo vyložit i jako počet řádků). Zadání od mentora i od AI se kontroluje stejně jako kód.
+- `[VÝKLAD]` Očekávání spočítané z `len(orders)` by u ztraceného zápisu (vloženo 0) vyšlo `0` a test by byl falešně zelený.
+
+### Běh 7b: soudce s ručně zapsaným očekáváním, pět případů
+- Případy: `(název, vložené objednávky, ocekavane_klice)`, nově pátý `("ztracený zápis", [], 1)`. Verdikt je rozdělený na dvě podmínky (klíče, duplicity).
+- Můj tip před spuštěním (hodnotím zvlášť klíče a duplicity):
+
+| Případ | Vloženo | Oček. klíče | Klíče | Duplicity | Co spadne |
+| --- | --- | --- | --- | --- | --- |
+| prázdná | nic | 0 | OK | OK | nic |
+| ORD-1001 x1 | 1x 1001 | 1 | OK | OK | nic |
+| ORD-1001 x1 + ORD-1002 x2 | 1x 1001, 2x 1002 | 2 | OK | FAIL | duplicity |
+| ORD-1001 x3 | 3x 1001 | 1 | OK | FAIL | duplicity |
+| ztracený zápis | nic | 1 | FAIL | OK | klíče |
+
+- `[POZOROVÁNO]`
+```text
+Případ: prázdná | stav tabulky: []
+  -> klíče: očekáváno=0, skutečně=0 [OK] | duplicity: očekáváno=0, skutečně=0 [OK]
+Případ: ORD-1001 x1 | stav tabulky: [('ORD-1001', 1)]
+  -> klíče: očekáváno=1, skutečně=1 [OK] | duplicity: očekáváno=0, skutečně=0 [OK]
+Případ: ORD-1001 x1 + ORD-1002 x2 | stav tabulky: [('ORD-1001', 1), ('ORD-1002', 2)]
+  -> klíče: očekáváno=2, skutečně=2 [OK] | duplicity: očekáváno=0, skutečně=1 [FAIL]
+Případ: ORD-1001 x3 | stav tabulky: [('ORD-1001', 3)]
+  -> klíče: očekáváno=1, skutečně=1 [OK] | duplicity: očekáváno=0, skutečně=1 [FAIL]
+Případ: ztracený zápis | stav tabulky: []
+  -> klíče: očekáváno=1, skutečně=0 [FAIL] | duplicity: očekáváno=0, skutečně=0 [OK]
+```
+- `[VÝKLAD]` Každá chyba zčervená na své podmínce: duplicita na `duplicity`, ztracený zápis na `klíče`. Sám by žádný ze dvou sloupců nestačil (`pocet_duplicit` je u ztraceného zápisu `0`, jako v sekci 3, dotaz 4).
+- `[VÝKLAD]` FAIL u případů 3 a 4 je očekávaný: simulujeme vadu a kontrola ji má najít.
+
+### Běh 7c: sabotáž, odstranění `COALESCE`
+- Tip předem: změní se prázdná tabulka (případy 1 a 5), `SUM` vrátí `NULL`, v Pythonu `None`, a podmínka `None == 0` selže.
+- `[POZOROVÁNO]` U případů 1 a 5 `duplicity: očekáváno=0, skutečně=None [FAIL]`, ostatní řádky beze změny.
+- `[VÝKLAD]` Případ 5 byl červený už kvůli klíčům, takže `COALESCE` jednoznačně prokazuje jen případ 1 (`prázdná`, který byl předtím zelený).
+- `[HYPOTÉZA]` Chybějící `COALESCE` se projevil hlasitě jen proto, že soudce píše `duplicity == 0`. Soudce ve tvaru `not duplicity` by `None` přijal jako úspěch. `[OVĚŘIT]` sabotáží soudce.
+- `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil (obsah s `COALESCE` odeslán ke kontrole). `git diff` to **nedokazuje**, protože soubor byl v té chvíli untracked. Od commitu platí `git diff` jako kontrola vrácení.
+
+### Co je `/AI`
+- `[DOPLNIT: které části scratch_all.py nebo tipů vznikly s pomocí AI a jak jsem je ověřil]`
+
+### Limity měřidla
+- `[VÝKLAD]` `pocet_duplicit` počítá klíče s víc než jedním výskytem, ne přebytečné řádky (`ORD-1001` ×3 dává `1`, ne `2`).
+- `[OTÁZKA NA ANALYTIKA]` Jsou duplicitní klíče vždy chyba, nebo se pro některé typy plateb opakování `order_ref` povoluje?
