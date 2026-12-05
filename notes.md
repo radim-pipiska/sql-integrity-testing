@@ -581,13 +581,13 @@ Měřidlo vrací vždy jeden řádek se dvěma čísly: `pocet_klicu` (kolik rů
 - Případy: `(název, vložené objednávky, ocekavane_klice)`, nově pátý `("ztracený zápis", [], 1)`. Verdikt je rozdělený na dvě podmínky (klíče, duplicity).
 - Můj tip před spuštěním:
 
-| Případ | Klíče | Duplicity | Co spadne |
-| --- | --- | --- | --- |
-| prázdná | OK | OK | nic |
-| ORD-1001 x1 | OK | OK | nic |
-| ORD-1001 x1 + ORD-1002 x2 | OK | FAIL | duplicity |
-| ORD-1001 x3 | OK | FAIL | duplicity |
-| ztracený zápis | FAIL | OK | klíče |
+| Případ | Klíče | Duplicity |
+| --- | --- | --- |
+| prázdná | OK | OK |
+| ORD-1001 x1 | OK | OK |
+| ORD-1001 x1 + ORD-1002 x2 | OK | FAIL |
+| ORD-1001 x3 | OK | FAIL |
+| ztracený zápis | FAIL | OK |
 
 - `[POZOROVÁNO]`
 ```text
