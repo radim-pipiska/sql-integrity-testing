@@ -579,9 +579,7 @@ Měřidlo vrací vždy jeden řádek se dvěma čísly: `pocet_klicu` (kolik rů
 
 ### Běh 7b: soudce s ručně zapsaným očekáváním, pět případů
 - Případy: `(název, vložené objednávky, ocekavane_klice)`, nově pátý `("ztracený zápis", [], 1)`. Verdikt je rozdělený na dvě podmínky (klíče, duplicity).
-- Můj tip před spuštěním (hodnotím zvlášť klíče a duplicity):
-
-Můj tip před spuštěním:
+- Můj tip před spuštěním:
 
 | Případ | Klíče | Duplicity | Co spadne |
 | --- | --- | --- | --- |
