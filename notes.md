@@ -581,13 +581,15 @@ Měřidlo vrací vždy jeden řádek se dvěma čísly: `pocet_klicu` (kolik rů
 - Případy: `(název, vložené objednávky, ocekavane_klice)`, nově pátý `("ztracený zápis", [], 1)`. Verdikt je rozdělený na dvě podmínky (klíče, duplicity).
 - Můj tip před spuštěním (hodnotím zvlášť klíče a duplicity):
 
-| Případ | Vloženo | Oček. klíče | Klíče | Duplicity | Co spadne |
-| --- | --- | --- | --- | --- | --- |
-| prázdná | nic | 0 | OK | OK | nic |
-| ORD-1001 x1 | 1x 1001 | 1 | OK | OK | nic |
-| ORD-1001 x1 + ORD-1002 x2 | 1x 1001, 2x 1002 | 2 | OK | FAIL | duplicity |
-| ORD-1001 x3 | 3x 1001 | 1 | OK | FAIL | duplicity |
-| ztracený zápis | nic | 1 | FAIL | OK | klíče |
+Můj tip před spuštěním:
+
+| Případ | Klíče | Duplicity | Co spadne |
+| --- | --- | --- | --- |
+| prázdná | OK | OK | nic |
+| ORD-1001 x1 | OK | OK | nic |
+| ORD-1001 x1 + ORD-1002 x2 | OK | FAIL | duplicity |
+| ORD-1001 x3 | OK | FAIL | duplicity |
+| ztracený zápis | FAIL | OK | klíče |
 
 - `[POZOROVÁNO]`
 ```text
@@ -613,7 +615,6 @@ Případ: ztracený zápis | stav tabulky: []
 - `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil (obsah s `COALESCE` odeslán ke kontrole). `git diff` to **nedokazuje**, protože soubor byl v té chvíli untracked. Od commitu platí `git diff` jako kontrola vrácení.
 
 ### Co je `/AI`
-- `/AI` Tabulka tipů pro pět případů byla upravena pomocí AI (původní verze: [kde je zapsaná]).
 - `/AI` Skript `scratch_all.py` (úprava po opravě zadání) vznikl s pomocí AI. Ověřeno: spuštěním pěti případů proti očekávání zapsanému ručně a sabotáží `COALESCE` (běh 7c). Případ „ztracený zápis“ hlídá, že očekávání nevzniklo z `len(orders)`.
 
 ### Limity měřidla
