@@ -21,7 +21,7 @@ Stav k 5. 12. 2026, rozpracováno.
   * `payments_no_duplicate_all.sql`: počet klíčů a počet duplicitních klíčů přes celou tabulku `payments`, vždy jeden řádek
   * `order_items_integrity.sql`, `alt_ai_1.sql`, `alt_ai_2.sql`: potřebují `schema_fk.sql`
   * `null_in_parent_demo.sql`, `join_fanout_demo.sql`: samostatné, pracují s dočasnými tabulkami
-  * [`tests/`](tests/): `test_payments_no_duplicate_all.py`, pytest test samotného měřidla (pět scénářů, očekávání zapsaná ručně)
+* [`tests/`](tests/): `test_payments_no_duplicate_all.py`, pytest test samotného měřidla (pět scénářů, očekávání zapsaná ručně)
 
 ## Hlavní zjištění
 
