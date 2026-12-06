@@ -689,3 +689,55 @@ FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] 
 
 ### Co je `/AI`
 - `/AI` Kostra testu (import, `parametrize`, struktura `test_meridlo`) vznikla v konverzaci s AI. Scénáře a očekávaná čísla jsem napsal sám před spuštěním a ověřil sabotáží (běh 8b).
+
+---
+
+## 15. Cesty v testu odvozené od umístění souboru, 6. 12. 2026
+
+Cíl: test v `tests/test_payments_no_duplicate_all.py` má běžet z libovolné složky, ne jen z kořene repozitáře.
+
+### Běh 9a: původní stav, `python -m pytest tests -v` ze složky `tests/`
+- Tip předem (z poznámek, do vlákna vložen až dodatečně): spadne na chybu, že nenalezl SCHEMA a CHECK.
+- `[POZOROVÁNO]`
+```text
+collected 0 items
+ERROR: file or directory not found: tests
+```
+- `[VÝKLAD]` Příkaz s `tests` hledal podsložku `tests/tests`, která neexistuje. Pytest skončil dřív, než se soubor načetl, takže tip `FileNotFoundError` tímto během ověřen nebyl. Příčinou bylo nešťastné zadání mentora.
+
+### Běh 9b: správný příkaz ze složky `tests/`
+- Tip předem: test se spustí, ale nenajde cestu ke schématu.
+- `[POZOROVÁNO]`
+```text
+collected 0 items / 1 error
+FileNotFoundError: [Errno 2] No such file or directory: 'db/payments_schema.sql'
+```
+- `[VÝKLAD]` Soubor se četl na úrovni modulu (`open(...)` při importu), proto selhal sběr, ne jeden scénář. Cesta byla relativní k aktuální složce.
+
+### Oprava
+- Kořen odvozen z umístění souboru: `ROOT = Path(__file__).resolve().parents[1]`, cesty skládány operátorem `/`, obsah čten přes `.read_text(encoding="utf-8")` uvnitř testu (soubor se zavře sám).
+- `[VÝKLAD]` Čtení uvnitř testu znamená, že se oba soubory čtou při každém scénáři znovu. Pro pět scénářů nevadí.
+
+### Běh 9c: po opravě, tři složky
+- Tip předem: nezapsán.
+- `[POZOROVÁNO]`
+
+| Složka | Příkaz | Výsledek |
+| --- | --- | --- |
+| `tests/` | `python -m pytest -v` | 5 passed in 0.10s |
+| kořen | `python -m pytest tests -v` | 5 passed in 0.07s |
+| `GitHub` (nadřazená) | `python -m pytest sql-integrity-testing/tests -v` | 5 passed in 0.08s |
+
+### Běh 9d: sabotáž, přejmenování `db/payments_schema.sql`
+- Tip předem (z poznámek, do vlákna vložen až dodatečně): test spadne na chybu, že nenalezne `payments_schema.sql`. Řádek a souhrn jsem netipoval.
+- `[POZOROVÁNO]`
+```text
+collected 5 items
+FAILED ×5  (test_meridlo[...] - FileNotFoundError: [Errno 2] No such file or directory: '...\\sql-integrity-testing\\db\\payments_schema.sql')
+5 failed in 0.32s
+```
+- `[VÝKLAD]` Pět červených řádků má jednu příčinu (chybějící soubor), ne pět vad. Chyba infrastruktury a vada měřidla se z počtu `FAILED` nerozliší, jen z hlášky.
+- `[POZOROVÁNO]` Po vrácení souboru: `5 passed in 0.06s`; `git status` bez smazaného či nového souboru v `db/`.
+
+### Co je `/AI`
+- `/AI` Zadání úlohy a nápovědy k `pathlib` vznikly v konverzaci s AI. Odvození `parents[1]` jsem napsal sám a ověřil spuštěním ze tří složek.

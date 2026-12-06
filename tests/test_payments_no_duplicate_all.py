@@ -1,12 +1,15 @@
+from pathlib import Path
 import sqlite3
 import pytest
 
-SCHEMA = open("db/payments_schema.sql", encoding="utf-8").read()
-CHECK_SQL = open("checks/payments_no_duplicate_all.sql", encoding="utf-8").read()
+# kořen repozitáře odvozen od umístění tohoto souboru, ne od aktuální složky
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMA_PATH = ROOT / "db" / "payments_schema.sql"
+CHECK_PATH = ROOT / "checks" / "payments_no_duplicate_all.sql"
+
 INSERT = ("INSERT INTO payments (order_ref, amount_cents, status) "
           "VALUES (?, 15000, 'PENDING')")
 
-# (název scénáře, vložené order_ref, očekávaný pocet_klicu, očekávaný pocet_duplicit)
 SCENARIOS = [
     ("prazdna_tabulka", [], 0, 0),
     ("jedna_objednavka", ["ORD-1001"], 1, 0),
@@ -19,11 +22,15 @@ SCENARIOS = [
 @pytest.mark.parametrize("nazev, orders, ocekavane_klice, ocekavane_duplicity",
                          SCENARIOS, ids=[s[0] for s in SCENARIOS])
 def test_meridlo(nazev, orders, ocekavane_klice, ocekavane_duplicity):
+    # Soubory čteme přes read_text() až uvnitř testu
+    schema = SCHEMA_PATH.read_text(encoding="utf-8")
+    check_sql = CHECK_PATH.read_text(encoding="utf-8")
+
     conn = sqlite3.connect(":memory:")
-    conn.executescript(SCHEMA)
+    conn.executescript(schema)
     for ref in orders:
         conn.execute(INSERT, (ref,))
-    klice, duplicity = conn.execute(CHECK_SQL).fetchone()
+    klice, duplicity = conn.execute(check_sql).fetchone()
     conn.close()
 
     assert klice == ocekavane_klice, (

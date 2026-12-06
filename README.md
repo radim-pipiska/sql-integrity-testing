@@ -4,7 +4,7 @@ Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci,
 
 > **Důležité:** všechna data jsou **simulovaná ručními `INSERT`y**. Repozitář netestuje žádné reálné API ani produkční databázi. Pozorování se týká chování SQLite a mých dotazů, ne nějaké služby.
 
-Stav k 5. 12. 2026, rozpracováno.
+Stav k 6. 12. 2026, rozpracováno.
 
 ## Obsah
 
@@ -60,7 +60,7 @@ Stav k 5. 12. 2026, rozpracováno.
 Pracovní skripty ze sekcí 12 a 13 (`scratch_*.py`) v repozitáři nejsou. Čistý test měřidla je ve složce `tests/`:
 
 1. Nainstalujte pytest: `python -m pip install pytest`
-2. Z **kořene repozitáře** (cesty jsou relativní) spusťte: `python -m pytest tests -v`
+2. Spusťte `python -m pytest tests -v` (z kořene repozitáře; test je spustitelný i z jiných složek, viz sekce 15).
 
 Očekávaný výsledek: `5 passed`. Sabotáž (změna `pocet > 1` na `pocet > 5` v `checks/payments_no_duplicate_all.sql`) musí zčervenat dva scénáře s duplicitou, viz sekce 14 v `notes.md`.
 
