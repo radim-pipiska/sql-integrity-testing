@@ -19,6 +19,14 @@ SCENARIOS = [
 ]
 
 
+def test_scenarios_strážce():
+    assert len(SCENARIOS) > 0, "SCENARIOS nesmí být prázdný seznam"
+    duplicitni = [s[0] for s in SCENARIOS if s[3] > 0]
+    assert len(duplicitni) >= 2, (
+        f"SCENARIOS musí obsahovat alespoň 2 duplicitní scénáře (různé tvary vady), nalezeno: {duplicitni}"
+    )
+
+
 @pytest.mark.parametrize("nazev, orders, ocekavane_klice, ocekavane_duplicity",
                          SCENARIOS, ids=[s[0] for s in SCENARIOS])
 def test_meridlo(nazev, orders, ocekavane_klice, ocekavane_duplicity):
@@ -27,11 +35,20 @@ def test_meridlo(nazev, orders, ocekavane_klice, ocekavane_duplicity):
     check_sql = CHECK_PATH.read_text(encoding="utf-8")
 
     conn = sqlite3.connect(":memory:")
-    conn.executescript(schema)
-    for ref in orders:
-        conn.execute(INSERT, (ref,))
-    klice, duplicity = conn.execute(check_sql).fetchone()
-    conn.close()
+    try:
+        conn.executescript(schema)
+        for ref in orders:
+            conn.execute(INSERT, (ref,))
+        rows = conn.execute(check_sql).fetchall()
+    finally:
+        conn.close()
+
+    prvni_radek = rows[0] if rows else None
+    assert len(rows) == 1, (
+        f"Scénář '{nazev}': očekáván právě 1 řádek výsledku, ale měřidlo vrátilo "
+        f"{len(rows)} řádků (první řádek: {prvni_radek})"
+    )
+    klice, duplicity = rows[0]
 
     assert klice == ocekavane_klice, (
         f"Scénář '{nazev}': očekáváno {ocekavane_klice} klíčů, ale měřidlo vrátilo {klice}"
