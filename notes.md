@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 5. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
+Stav k 7. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -686,6 +686,7 @@ FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] 
 ### Co sabotáž neprokáže
 - `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, odkud se vzala očekávaná čísla. To se ověřuje čtením kódu: v `SCENARIOS` musí být čísla zapsaná ručně, ne `len(...)` ani `set(...)` nad `orders`.
 - `[OVĚŘIT]` Sabotáž odstraněním `COALESCE`: tip je, že zčervená `prazdna_tabulka` (`None` místo `0`).
+- `[VÝKLAD]` Sabotáž přejmenováním souboru ukázala **pět červených testů s jednou příčinou**. Z počtu `FAILED` nepoznáš, jestli jde o vadu měřidla, nebo o infrastrukturu. Rozliší to jen hláška.
 
 ### Co je `/AI`
 - `/AI` Kostra testu (import, `parametrize`, struktura `test_meridlo`) vznikla v konverzaci s AI. Scénáře a očekávaná čísla jsem napsal sám před spuštěním a ověřil sabotáží (běh 8b).
@@ -741,3 +742,11 @@ FAILED ×5  (test_meridlo[...] - FileNotFoundError: [Errno 2] No such file or di
 
 ### Co je `/AI`
 - `/AI` Zadání úlohy a nápovědy k `pathlib` vznikly v konverzaci s AI. Odvození `parents[1]` jsem napsal sám a ověřil spuštěním ze tří složek.
+
+---
+
+## Tady bude sekce 16.
+
+- `[POZOROVÁNO]` `test_meridlo[NOTSET] SKIPPED (got empty parameter set ...)`, `echo $LASTEXITCODE` = `0`.
+- `[VÝKLAD]` Prázdný `SCENARIOS` dá zelený příkaz bez jediného `assert`. V CI by to prošlo. Jediná stopa je slovo `skipped`.
+- `[VÝKLAD]` Falešně zelený je v malém: dotaz vracející víc řádků a nesmyslnou strukturu prošel jedním scénářem, protože `fetchone()` čte jen první řádek. Další scénáře ho odhalily jen shodou okolností čísel, ne tím, že by test hlídal počet řádků.
