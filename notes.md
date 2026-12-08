@@ -562,9 +562,8 @@ očekáváno=1 skutečně=1 -> PASS
 - Hypotéza o agregačním měřidle (druhé číslo kvůli prázdné tabulce) je vyzkoušena v sekci 13.
 
 ### Otevřené
-- Parametrizace klíče (`:order_ref`) v `checks/`, v CLI přes `.parameter set` `[OVĚŘIT]`.
-- Čistý test měřidla vznikl v sekci 14 (`tests/test_payments_no_duplicate_all.py`).
 - Parametrizace klíče (`:order_ref`) v `checks/payments_no_duplicate.sql`, v CLI přes `.parameter set` `[OVĚŘIT]`.
+- Čistý test měřidla vznikl v sekci 14 (`tests/test_payments_no_duplicate_all.py`).
 
 ---
 
@@ -646,7 +645,7 @@ Cíl: stejné měřidlo jako v sekci 13, ale testované samo. Test vloží znám
 C:\Users\radim\AppData\Local\Programs\Python\Python315\python.exe: No module named pytest
 ```
 - `[POZOROVÁNO]` Po `python -m pip install pytest` a `python -m pytest --version`: `pytest 9.2.0` ([výstup](screenshots/Pytest_module_install.png)). V hlavičce běhu: Python 3.15.2, pytest-9.2.0, pluggy-1.7.0.
-- Původně se spouštělo z kořene repozitáře, od sekce 15 běží test z libovolné složky: `python -m pytest tests -v`.
+- Spouští se `python -m pytest tests -v` z kořene repozitáře. Od sekce 15 běží test i z jiných složek, mění se jen cesta k testům (viz běh 9c).
 
 ### Scénáře (očekávání zapsaná ručně ze zadání)
 
@@ -686,7 +685,6 @@ FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] 
 ### Co sabotáž neprokáže
 - `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, odkud se vzala očekávaná čísla. To se ověřuje čtením kódu: v `SCENARIOS` musí být čísla zapsaná ručně, ne `len(...)` ani `set(...)` nad `orders`.
 - `[OVĚŘIT]` Sabotáž odstraněním `COALESCE`: tip je, že zčervená `prazdna_tabulka` (`None` místo `0`).
-- `[VÝKLAD]` Sabotáž přejmenováním souboru ukázala **pět červených testů s jednou příčinou**. Z počtu `FAILED` nepoznáš, jestli jde o vadu měřidla, nebo o infrastrukturu. Rozliší to jen hláška.
 
 ### Co je `/AI`
 - `/AI` Kostra testu (import, `parametrize`, struktura `test_meridlo`) vznikla v konverzaci s AI. Scénáře a očekávaná čísla jsem napsal sám před spuštěním a ověřil sabotáží (běh 8b).
@@ -768,7 +766,8 @@ Cíl: najít, kdy test měřidla zůstane zelený, i když nic neověřil, a př
 
 ### Opravy kódu
 - `[OPRAVA 1]` Strážce `test_scenarios_strazce`: ověří `len(SCENARIOS) > 0` a že aspoň 2 scénáře mají očekávanou duplicitu (`s[3] > 0`).
-- `[VÝKLAD]` Strážce hlídá počet scénářů s duplicitou, ne jejich různý tvar (dva scénáře stejného tvaru by prošly). Text hlášky „různé tvary vady“ je tedy záměr, ne kontrola.
+- `[VÝKLAD]` Strážce hlídá počet scénářů s duplicitou, ne jejich tvar. Původní hláška slibovala „různé tvary vady“, kód to nehlídal. Hlášku jsem 8. 12. upravil, aby odpovídala podmínce.
+- `[OVĚŘIT]` Nový text hlášky jsem zatím nespustil. Tip: sabotáž A3 vypíše `... alespoň 2 duplicitní scénáře, nalezeno: []`.
 - `[OPRAVA 2]` `fetchone()` nahrazeno `fetchall()` a `assert len(rows) == 1` před rozbalením. Hláška uvádí název scénáře, počet řádků a první řádek.
 - `[POZOROVÁNO]` Soubor se čte uvnitř `try`/`finally`, spojení se zavře i po výjimce.
 
@@ -777,35 +776,45 @@ Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně
 
 | Sabotáž | Souhrn | Exit code | Co se stalo |
 | --- | --- | --- | --- |
-| A2: `SCENARIOS = []` | `1 failed, 1 skipped in 0.24s` | 1 | strážce spadl, parametrizovaný test zůstal `SKIPPED` [výstup](screenshots/Sabotage_A2.png)|
-| A3: jen 3 čisté scénáře | `1 failed, 3 passed in 0.15s` | 1 | strážce prošel první podmínkou, spadl na `len(duplicitni) >= 2` (`nalezeno: []`) |
+| A2: `SCENARIOS = []` | `1 failed, 1 skipped in 0.24s` | 1 | strážce spadl, parametrizovaný test zůstal `SKIPPED` ([výstup](screenshots/Sabotage_A2.png), opakováno po přejmenování funkce, první běh 7. 12.: `0.17s`) |
+| A3: jen 3 čisté scénáře | `1 failed, 3 passed in 0.15s` | 1 | strážce prošel první podmínkou, spadl na `len(duplicitni) >= 2` (`nalezeno: []`), běh se starým textem hlášky |
 | B2: měřidlo vrací víc řádků | `5 failed, 1 passed in 0.21s` | 1 | `prazdna_tabulka`: 0 řádků (už ne `TypeError`), scénáře se 2 klíči: 2 řádky, scénáře s 1 klíčem: `'ORD-1001' == 1` |
 | C2: `SELECT 1, COUNT(*) - 1 ...` | `4 failed, 2 passed in 0.19s` | 1 | prošel strážce a `jedna_objednavka` (výsledek `(1, 0)` je pro ni správný), ostatní padají na počtu řádků nebo na `2 == 1` |
 
-- `[POZOROVÁNO]` Po sabotážích: `git diff checks/payments_no_duplicate_all.sql` prázdný (po C2), `git diff` prázdný (po A3).
-- `[POZOROVÁNO]` Prázdný `git diff` po A3 dokazuje návrat jen tehdy, když byla verze se strážcem v té době commitnutá.
-- `[POZOROVÁNO]` Zelený běh po úklidu: `6 passed in 0.06s`, `Exit code` = `0`. [výstup](screenshots/Monitor_green_run_final.png)
+- `[POZOROVÁNO]` Po sabotážích: `git diff checks/payments_no_duplicate_all.sql` prázdný (po C2), `git diff` prázdný (po A3). U B2 jsem `git diff` samostatně nespustil, důkazem je prázdný diff po C2 a zelený běh.
+- `[POZOROVÁNO]` `git log --oneline -- tests/test_payments_no_duplicate_all.py` ukazuje commit `2aab3ca` („Přidání hlídače“).
+- `[VÝKLAD]` Prázdný `git diff` po A3 návrat dokazuje: strážce v běhu A3 běžel, takže ho soubor obsahoval. Po návratu byl diff prázdný, takže ho obsahoval i index (commitnutá verze). Čas commitu z logu nepoznám a nepotřebuji ho.
+- `[POZOROVÁNO]` Zelený běh po úklidu a přejmenování funkce: `6 passed in 0.06s`, `echo $LASTEXITCODE` = `0` ([výstup](screenshots/Run16_green_final.png)).
 - `[VÝKLAD]` Hlášky nyní rozlišují tři příčiny: 0 řádků, víc řádků, špatné hodnoty. Před opravou to bylo `TypeError` nebo nic.
 - `[OVĚŘIT]` Sabotáž s jediným duplicitním scénářem (hranice `>= 2`): tip `1 failed`.
+- `[OVĚŘIT]` Sabotáž `pocet > 5` na současné verzi testu (naposledy změřeno v běhu 8b, před strážcem a `fetchall`). Tip: `2 failed, 4 passed`, strážce prošel.
+
+### Kvíz: strážce a stejný tvar vady (tip, neověřeno během)
+- `[VÝKLAD]` Scénáře `ORD-1001` ×3 a `ORD-1002` ×3 bez `duplicita_u_druhe` by strážcem prošly, protože hlídá jen počet.
+- `[HYPOTÉZA]` Bez smíšeného scénáře (čistý klíč vedle duplicitního) by test nemusel odhalit chybu, která se projeví jen při více klíčích s různými počty.
+- `[OVĚŘIT]` Pokus: změnit měřidlo tak, aby selhalo jen na smíšeném scénáři.
 
 ### Závěrečné principy
 - `[VÝKLAD]` Zelený test znamená jen to, že nic nespadlo. Projde i prázdný `SKIPPED`, čtení jen prvního řádku nebo sada bez negativních scénářů.
 - `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, že jsou očekávání správně, to se ověřuje čtením kódu a zdrojem v zadání.
 - `[VÝKLAD]` Hlídače je třeba sabotovat samostatně: každá jeho podmínka musí mít vlastní pokus, který ji zčervená (A2 a A3).
+- `[VÝKLAD]` Text hlášky se ověřuje proti kódu podmínky. Hláška „různé tvary vady“ slibovala víc, než kód hlídal.
 
 ### Co je `/AI`
-- `/AI` Kód byl napsán s pomocí AI. Návrh `try`/`finally` a proměnná `prvni_radek` byl můj nápad.
-- Návrh obou oprav (strážce, `fetchall` s kontrolou počtu řádků) je můj, ověřený sabotážemi A2 až C2.
+- Samotný kód vznikl s pomocí AI a upravil jsem ho podle sabotáží.
+- `try`/`finally` a proměnná `prvni_radek` jsou můj nápad. Návrh obou oprav (strážce, `fetchall` s kontrolou počtu řádků) je můj, ověřený sabotážemi A2 až C2.
+- `/AI` Self-review a kontrola souladu hlášky s kódem vznikly v konverzaci s AI. Odpovědi v tabulce jsem ověřil čtením kódu.
 
-### Self-review: osm bodů checklistu
+### Self-review: osm bodů checklistu (8. 12. 2026)
+Na řádky neodkazuji, po každé úpravě se rozejdou. Odkazuji na funkce a asserty.
 
 | # | Bod checklistu | Stav | Zdůvodnění a důkaz |
 |---|---|---|---|
-| 1 | Umí test selhat (sabotáž)? | ano | Ověřeno sabotážemi A2, A3, B2 a C2 – strážce i testy vrací exit code 1 (ř. 21–26, 45–57). |
-| 2 | Pochází očekávání ze vstupu nebo specifikace, ne z pozorovaného výstupu? | ano | Očekávané počty v `SCENARIOS` vycházejí ze zadaných `orders` podle zadání, ne z běhu dotazu (ř. 13–19). |
-| 3 | Není „prázdný výsledek“ považován za úspěch? | ano | Strážce nepustí prázdný `SCENARIOS` (ř. 22) a `len(rows) == 1` zachytí 0 řádků z dotazu (ř. 45); ověřeno sabotážemi A2 a B2. |
-| 4 | Je ošetřen NULL, JOIN a zdvojení řádků? | částečně | Duplicity a triplicity testuji přímo (ř. 17–18), `NULL` u prázdné tabulky řeší `COALESCE(..., 0)` v checku (`prazdna_tabulka`, ř. 14). `JOIN` v dotazu není. |
-| 5 | Není tam tichá zkratka (`OR IGNORE`, pevný `sleep`)? | ano | Žádné `OR IGNORE`, polykání chyb ani `sleep`; data jdou přes čistý `INSERT` a spojení se zavírá ve `finally` (ř. 10–11, 37–42). |
-| 6 | Maže se jen vlastní testovací data? | netýká se | Nepoužívám sdílenou DB ani `DELETE` – každý scénář jede v oddělené `:memory:` databázi (ř. 36). |
-| 7 | Je vypsaný stav před spuštěním? | ne | Test stav předem nevypisuje; název scénáře, vstupy a první řádek vypíše pytest až při selhání `assert` (ř. 44–57). |
-| 8 | Jsou to kopie, ne přepisy (cesty, názvy, aliasy)? | částečně | Soubory `.sql` se čtou přímo přes `ROOT` bez kopírování dotazu do Pythonu (ř. 6–8, 33–34), ale sloupce `pocet_klicu` a `pocet_duplicit` čtu pozičně přes `rows[0]` (ř. 49), takže názvy aliasů test nehlídá. |
+| 1 | Umí test selhat (sabotáž)? | ano, s mezerou | Strážce (A2, A3), `len(rows) == 1` (B2, C2) a hodnoty `klice` / `duplicity` (B2, C2) zčervenaly, exit code 1. Mezera: hranice strážce (jediný duplicitní scénář) je `[OVĚŘIT]`. |
+| 2 | Pochází očekávání ze vstupu nebo specifikace, ne z pozorovaného výstupu? | ano | Čísla v `SCENARIOS` jsou zapsaná ručně, ne počítaná z `orders` ani z dotazu (ověřeno čtením kódu, žádné `len()` ani `set()`). Zdrojem je definice měřidla ze sekce 13, ne specifikace API (`[OTÁZKA NA ANALYTIKA]` ze sekce 13). |
+| 3 | Není „prázdný výsledek“ považován za úspěch? | ano | Strážce nepustí prázdný `SCENARIOS`, `len(rows) == 1` zachytí 0 řádků, `COALESCE` v měřidle řeší prázdnou tabulku. Ověřeno A2, B2 a (u `COALESCE`) během 7c. |
+| 4 | Je ošetřen `NULL`, `JOIN` a zdvojení řádků? | částečně | `NULL`: `COALESCE` je v měřidle, jeho sabotáž v pytestu je `[OVĚŘIT]` (běh 7c byl na `scratch_all.py`). `order_ref` je `NOT NULL`, `NULL` klíč test nezkouší. `JOIN` měřidlo nemá, zdvojení řádků se týká jen kontrol ze sekce 9. |
+| 5 | Není tam tichá zkratka (`OR IGNORE`, pevný `sleep`)? | ano | Žádné `OR IGNORE`, `sleep` ani spolknutá výjimka. Spojení se zavírá ve `finally`. |
+| 6 | Maže se jen vlastní testovací data? | netýká se | Každý scénář běží v oddělené `:memory:` databázi, nic se nemaže. |
+| 7 | Je vypsaný stav před spuštěním? | ne | Při úspěchu pytest vypíše jen ID scénáře. Vstupy (`nazev`, `orders`) a první řádek se zobrazí až při selhání. |
+| 8 | Jsou to kopie, ne přepisy (cesty, názvy, aliasy)? | částečně | Cesty vychází z `ROOT` (ověřeno ze tří složek, běh 9c), dotaz není přepsán do Pythonu. Sloupce se čtou pozičně (`klice, duplicity = rows[0]`), takže aliasy `pocet_klicu` a `pocet_duplicit` test nehlídá. `[HYPOTÉZA]` prohozené sloupce by test odhalil jen tam, kde se hodnoty liší. |
