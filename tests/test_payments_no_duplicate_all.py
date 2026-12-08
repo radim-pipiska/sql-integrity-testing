@@ -23,7 +23,7 @@ def test_scenarios_strazce():
     assert len(SCENARIOS) > 0, "SCENARIOS nesmí být prázdný seznam"
     duplicitni = [s[0] for s in SCENARIOS if s[3] > 0]
     assert len(duplicitni) >= 2, (
-        f"SCENARIOS musí obsahovat alespoň 2 duplicitní scénáře (různé tvary vady), nalezeno: {duplicitni}"
+        f"SCENARIOS musí obsahovat alespoň 2 duplicitní scénáře, nalezeno: {duplicitni}"
     )
 
 

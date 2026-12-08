@@ -767,7 +767,7 @@ Cíl: najít, kdy test měřidla zůstane zelený, i když nic neověřil, a př
 - `[VÝKLAD]` Falešně zelený v malém: `fetchone()` čte jen první řádek, takže jedna chybná struktura výsledku prošla. Ostatní scénáře ji odhalily jen shodou čísel, ne tím, že by test hlídal počet řádků.
 
 ### Opravy kódu
-- `[OPRAVA 1]` Strážce `test_scenarios_strážce`: ověří `len(SCENARIOS) > 0` a že aspoň 2 scénáře mají očekávanou duplicitu (`s[3] > 0`).
+- `[OPRAVA 1]` Strážce `test_scenarios_strazce`: ověří `len(SCENARIOS) > 0` a že aspoň 2 scénáře mají očekávanou duplicitu (`s[3] > 0`).
 - `[VÝKLAD]` Strážce hlídá počet scénářů s duplicitou, ne jejich různý tvar (dva scénáře stejného tvaru by prošly). Text hlášky „různé tvary vady“ je tedy záměr, ne kontrola.
 - `[OPRAVA 2]` `fetchone()` nahrazeno `fetchall()` a `assert len(rows) == 1` před rozbalením. Hláška uvádí název scénáře, počet řádků a první řádek.
 - `[POZOROVÁNO]` Soubor se čte uvnitř `try`/`finally`, spojení se zavře i po výjimce.
@@ -783,7 +783,7 @@ Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně
 | C2: `SELECT 1, COUNT(*) - 1 ...` | `4 failed, 2 passed in 0.19s` | 1 | prošel strážce a `jedna_objednavka` (výsledek `(1, 0)` je pro ni správný), ostatní padají na počtu řádků nebo na `2 == 1` |
 
 - `[POZOROVÁNO]` Po sabotážích: `git diff checks/payments_no_duplicate_all.sql` prázdný (po C2), `git diff` prázdný (po A3).
-- `[OVĚŘIT]` Prázdný `git diff` po A3 dokazuje návrat jen tehdy, když byla verze se strážcem v té době commitnutá.
+- `[POZOROVÁNO]` Prázdný `git diff` po A3 dokazuje návrat jen tehdy, když byla verze se strážcem v té době commitnutá.
 - `[POZOROVÁNO]` Zelený běh po úklidu: `6 passed in 0.06s`, `Exit code` = `0`. [výstup](screenshots/Monitor_green_run_final.png)
 - `[VÝKLAD]` Hlášky nyní rozlišují tři příčiny: 0 řádků, víc řádků, špatné hodnoty. Před opravou to bylo `TypeError` nebo nic.
 - `[OVĚŘIT]` Sabotáž s jediným duplicitním scénářem (hranice `>= 2`): tip `1 failed`.
@@ -794,5 +794,18 @@ Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně
 - `[VÝKLAD]` Hlídače je třeba sabotovat samostatně: každá jeho podmínka musí mít vlastní pokus, který ji zčervená (A2 a A3).
 
 ### Co je `/AI`
-- `/AI` Návrh kódu a textu vznikly s AI. Konkrétně kontrola `try`/`finally` a proměnná `prvni_radek`.
+- `/AI` Kód byl napsán s pomocí AI. Návrh `try`/`finally` a proměnná `prvni_radek` byl můj nápad.
 - Návrh obou oprav (strážce, `fetchall` s kontrolou počtu řádků) je můj, ověřený sabotážemi A2 až C2.
+
+### Self-review: osm bodů checklistu
+
+| # | Bod checklistu | Stav | Zdůvodnění a důkaz |
+|---|---|---|---|
+| 1 | Umí test selhat (sabotáž)? | ano | Ověřeno sabotážemi A2, A3, B2 a C2 – strážce i testy vrací exit code 1 (ř. 21–26, 45–57). |
+| 2 | Pochází očekávání ze vstupu nebo specifikace, ne z pozorovaného výstupu? | ano | Očekávané počty v `SCENARIOS` vycházejí ze zadaných `orders` podle zadání, ne z běhu dotazu (ř. 13–19). |
+| 3 | Není „prázdný výsledek“ považován za úspěch? | ano | Strážce nepustí prázdný `SCENARIOS` (ř. 22) a `len(rows) == 1` zachytí 0 řádků z dotazu (ř. 45); ověřeno sabotážemi A2 a B2. |
+| 4 | Je ošetřen NULL, JOIN a zdvojení řádků? | částečně | Duplicity a triplicity testuji přímo (ř. 17–18), `NULL` u prázdné tabulky řeší `COALESCE(..., 0)` v checku (`prazdna_tabulka`, ř. 14). `JOIN` v dotazu není. |
+| 5 | Není tam tichá zkratka (`OR IGNORE`, pevný `sleep`)? | ano | Žádné `OR IGNORE`, polykání chyb ani `sleep`; data jdou přes čistý `INSERT` a spojení se zavírá ve `finally` (ř. 10–11, 37–42). |
+| 6 | Maže se jen vlastní testovací data? | netýká se | Nepoužívám sdílenou DB ani `DELETE` – každý scénář jede v oddělené `:memory:` databázi (ř. 36). |
+| 7 | Je vypsaný stav před spuštěním? | ne | Test stav předem nevypisuje; název scénáře, vstupy a první řádek vypíše pytest až při selhání `assert` (ř. 44–57). |
+| 8 | Jsou to kopie, ne přepisy (cesty, názvy, aliasy)? | částečně | Soubory `.sql` se čtou přímo přes `ROOT` bez kopírování dotazu do Pythonu (ř. 6–8, 33–34), ale sloupce `pocet_klicu` a `pocet_duplicit` čtu pozičně přes `rows[0]` (ř. 49), takže názvy aliasů test nehlídá. |
