@@ -777,7 +777,7 @@ Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně
 
 | Sabotáž | Souhrn | Exit code | Co se stalo |
 | --- | --- | --- | --- |
-| A2: `SCENARIOS = []` | `1 failed, 1 skipped in 0.17s` | 1 | strážce spadl, parametrizovaný test zůstal `SKIPPED` |
+| A2: `SCENARIOS = []` | `1 failed, 1 skipped in 0.24s` | 1 | strážce spadl, parametrizovaný test zůstal `SKIPPED` [výstup](screenshots/Sabotage_A2.png)|
 | A3: jen 3 čisté scénáře | `1 failed, 3 passed in 0.15s` | 1 | strážce prošel první podmínkou, spadl na `len(duplicitni) >= 2` (`nalezeno: []`) |
 | B2: měřidlo vrací víc řádků | `5 failed, 1 passed in 0.21s` | 1 | `prazdna_tabulka`: 0 řádků (už ne `TypeError`), scénáře se 2 klíči: 2 řádky, scénáře s 1 klíčem: `'ORD-1001' == 1` |
 | C2: `SELECT 1, COUNT(*) - 1 ...` | `4 failed, 2 passed in 0.19s` | 1 | prošel strážce a `jedna_objednavka` (výsledek `(1, 0)` je pro ni správný), ostatní padají na počtu řádků nebo na `2 == 1` |
