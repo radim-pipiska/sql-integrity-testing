@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 7. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
+Stav k 8. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -563,8 +563,8 @@ očekáváno=1 skutečně=1 -> PASS
 
 ### Otevřené
 - Parametrizace klíče (`:order_ref`) v `checks/`, v CLI přes `.parameter set` `[OVĚŘIT]`.
-- Čistý test `tests/test_payments_no_duplicate.py` (schéma i měřidlo ze souborů, očekávaný verdikt u každého případu, bez scratch názvů).
-- `[POZOROVÁNO]` Dostupnost `pytest` pro Python 3.15.
+- Čistý test měřidla vznikl v sekci 14 (`tests/test_payments_no_duplicate_all.py`).
+- Parametrizace klíče (`:order_ref`) v `checks/payments_no_duplicate.sql`, v CLI přes `.parameter set` `[OVĚŘIT]`.
 
 ---
 
@@ -646,7 +646,7 @@ Cíl: stejné měřidlo jako v sekci 13, ale testované samo. Test vloží znám
 C:\Users\radim\AppData\Local\Programs\Python\Python315\python.exe: No module named pytest
 ```
 - `[POZOROVÁNO]` Po `python -m pip install pytest` a `python -m pytest --version`: `pytest 9.2.0` ([výstup](screenshots/Pytest_module_install.png)). V hlavičce běhu: Python 3.15.2, pytest-9.2.0, pluggy-1.7.0.
-- Spouští se z kořene repozitáře: `python -m pytest tests -v` (cesty k souborům jsou relativní).
+- Původně se spouštělo z kořene repozitáře, od sekce 15 běží test z libovolné složky: `python -m pytest tests -v`.
 
 ### Scénáře (očekávání zapsaná ručně ze zadání)
 
@@ -745,8 +745,55 @@ FAILED ×5  (test_meridlo[...] - FileNotFoundError: [Errno 2] No such file or di
 
 ---
 
-## Tady bude sekce 16.
+## 16. Hlídače v testu měřidla (`tests/test_payments_no_duplicate_all.py`), 7.–8. 12. 2026
 
-- `[POZOROVÁNO]` `test_meridlo[NOTSET] SKIPPED (got empty parameter set ...)`, `echo $LASTEXITCODE` = `0`.
-- `[VÝKLAD]` Prázdný `SCENARIOS` dá zelený příkaz bez jediného `assert`. V CI by to prošlo. Jediná stopa je slovo `skipped`.
-- `[VÝKLAD]` Falešně zelený je v malém: dotaz vracející víc řádků a nesmyslnou strukturu prošel jedním scénářem, protože `fetchone()` čte jen první řádek. Další scénáře ho odhalily jen shodou okolností čísel, ne tím, že by test hlídal počet řádků.
+Cíl: najít, kdy test měřidla zůstane zelený, i když nic neověřil, a přidat hlídače, které takový stav zčervenají.
+
+### Slabiny před opravou (sabotáže A, B, C)
+
+**A: `SCENARIOS = []`**
+- Tip předem: první verze „exit code 5“ (chybný), druhá verze `collected 1 item`, `1 skipped`, exit code 0.
+- `[POZOROVÁNO]` `test_meridlo[NOTSET] SKIPPED (got empty parameter set ...)`, `1 skipped in 0.22s`, `echo $LASTEXITCODE` = `0`.
+- `[VÝKLAD]` Prázdný `SCENARIOS` dá zelený příkaz bez jediného `assert`. V CI by to prošlo, jedinou stopou je slovo `skipped`.
+
+**B: měřidlo vrací víc řádků (`SELECT order_ref, COUNT(*) FROM payments GROUP BY order_ref`)**
+- Tip předem: 1× `TypeError` na prázdné tabulce a 4× `AssertionError` (`'ORD-1001' == 1`).
+- `[POZOROVÁNO]` `5 failed in 0.29s`, přesně takto rozdělené.
+- `[POZOROVÁNO]` V této konfiguraci SQLite bez `ORDER BY` vrátil jako první řádek vždy `ORD-1001`. Pořadí SQL nezaručuje.
+
+**C: měřidlo vrací dvě čísla ve víc řádcích (`SELECT 1, COUNT(*) - 1 FROM payments GROUP BY order_ref`)**
+- Tip předem: projde jen `jedna_objednavka`.
+- `[POZOROVÁNO]` `4 failed, 1 passed in 0.18s`, prošla právě `jedna_objednavka`. `triplicita_stejne` spadla až na druhém assertu (`2 == 1`).
+- `[VÝKLAD]` Falešně zelený v malém: `fetchone()` čte jen první řádek, takže jedna chybná struktura výsledku prošla. Ostatní scénáře ji odhalily jen shodou čísel, ne tím, že by test hlídal počet řádků.
+
+### Opravy kódu
+- `[OPRAVA 1]` Strážce `test_scenarios_strážce`: ověří `len(SCENARIOS) > 0` a že aspoň 2 scénáře mají očekávanou duplicitu (`s[3] > 0`).
+- `[VÝKLAD]` Strážce hlídá počet scénářů s duplicitou, ne jejich různý tvar (dva scénáře stejného tvaru by prošly). Text hlášky „různé tvary vady“ je tedy záměr, ne kontrola.
+- `[OPRAVA 2]` `fetchone()` nahrazeno `fetchall()` a `assert len(rows) == 1` před rozbalením. Hláška uvádí název scénáře, počet řádků a první řádek.
+- `[POZOROVÁNO]` Soubor se čte uvnitř `try`/`finally`, spojení se zavře i po výjimce.
+
+### Sabotáže po opravě
+Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně toho, který scénář padá na kterém assertu.
+
+| Sabotáž | Souhrn | Exit code | Co se stalo |
+| --- | --- | --- | --- |
+| A2: `SCENARIOS = []` | `1 failed, 1 skipped in 0.17s` | 1 | strážce spadl, parametrizovaný test zůstal `SKIPPED` |
+| A3: jen 3 čisté scénáře | `1 failed, 3 passed in 0.15s` | 1 | strážce prošel první podmínkou, spadl na `len(duplicitni) >= 2` (`nalezeno: []`) |
+| B2: měřidlo vrací víc řádků | `5 failed, 1 passed in 0.21s` | 1 | `prazdna_tabulka`: 0 řádků (už ne `TypeError`), scénáře se 2 klíči: 2 řádky, scénáře s 1 klíčem: `'ORD-1001' == 1` |
+| C2: `SELECT 1, COUNT(*) - 1 ...` | `4 failed, 2 passed in 0.19s` | 1 | prošel strážce a `jedna_objednavka` (výsledek `(1, 0)` je pro ni správný), ostatní padají na počtu řádků nebo na `2 == 1` |
+
+- `[POZOROVÁNO]` Po sabotážích: `git diff checks/payments_no_duplicate_all.sql` prázdný (po C2), `git diff` prázdný (po A3).
+- `[OVĚŘIT]` Prázdný `git diff` po A3 dokazuje návrat jen tehdy, když byla verze se strážcem v té době commitnutá.
+- `[POZOROVÁNO]` Zelený běh po úklidu: `6 passed in 0.06s`.
+- `[OVĚŘIT]` Exit code zeleného běhu nebyl zachycen.
+- `[VÝKLAD]` Hlášky nyní rozlišují tři příčiny: 0 řádků, víc řádků, špatné hodnoty. Před opravou to bylo `TypeError` nebo nic.
+- `[OVĚŘIT]` Sabotáž s jediným duplicitním scénářem (hranice `>= 2`): tip `1 failed`.
+
+### Závěrečné principy
+- `[VÝKLAD]` Zelený test znamená jen to, že nic nespadlo. Projde i prázdný `SKIPPED`, čtení jen prvního řádku nebo sada bez negativních scénářů.
+- `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, že jsou očekávání správně, to se ověřuje čtením kódu a zdrojem v zadání.
+- `[VÝKLAD]` Hlídače je třeba sabotovat samostatně: každá jeho podmínka musí mít vlastní pokus, který ji zčervená (A2 a A3).
+
+### Co je `/AI`
+- `/AI` Návrh kódu a textu vznikly s AI. Konkrétně kontrola `try`/`finally` a proměnná `prvni_radek`.
+- Návrh obou oprav (strážce, `fetchall` s kontrolou počtu řádků) je můj, ověřený sabotážemi A2 až C2.

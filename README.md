@@ -37,6 +37,7 @@ Stav k 6. 12. 2026, rozpracováno.
 10. **Test reprodukovatelnosti odhalil chybu v mém repozitáři.** Skript `payments_autoinc.sql` vytvářel jinou tabulku (`payments_u`), než popisovalo README. Z prázdné databáze se proto dá znovu postavit jen to, co skripty skutečně vytvoří.
 11. **Test v kódu: měřidlo a soudce jsou dvě různé věci.** SQL soubor z `checks/` měří, Python porovnává s očekáváním **ze zadání**, ne z databáze ani ze vstupu (`len(...)` by u ztraceného zápisu vyšlo `0` a test by byl falešně zelený). Kontrola jednoho klíče nevidí duplicity jiných objednávek. Kontrola přes celou tabulku vrací dvě čísla (počet klíčů a počet duplicitních klíčů), protože duplicity samy neodhalí ztracený zápis. Bez `COALESCE` vrátila na prázdné tabulce `NULL`, v Pythonu `None`.
 12. **Test měřidla má jiné očekávání než kontrola dat.** Kontrola dat je červená, když najde vadu. Test měřidla je zelený, když vadu najde. Duplicitní scénáře jsou jediné, které prokážou, že měřidlo funguje: při sabotáži `pocet > 5` zčervenaly právě ony, zatímco tři scénáře bez duplicity zůstaly zelené.
+13. **Test měřidla potřebuje hlídače.** Prázdný seznam scénářů skončil jako `skipped` s exit code `0` (zelený běh bez jediného `assert`) a `fetchone()` tiše zahodil všechny řádky kromě prvního. Oba případy jsem odhalil sabotáží, opravil a ověřil.
 
 ## Jak pracuji
 
@@ -62,7 +63,7 @@ Pracovní skripty ze sekcí 12 a 13 (`scratch_*.py`) v repozitáři nejsou. Čis
 1. Nainstalujte pytest: `python -m pip install pytest`
 2. Spusťte `python -m pytest tests -v` (z kořene repozitáře; test je spustitelný i z jiných složek, viz sekce 15).
 
-Očekávaný výsledek: `5 passed`. Sabotáž (změna `pocet > 1` na `pocet > 5` v `checks/payments_no_duplicate_all.sql`) musí zčervenat dva scénáře s duplicitou, viz sekce 14 v `notes.md`.
+Očekávaný výsledek: `6 passed` (strážce a pět scénářů). Sabotáž (změna `pocet > 1` na `pocet > 5` v `checks/payments_no_duplicate_all.sql`) musí zčervenat dva scénáře s duplicitou, viz sekce 14 a 16 v `notes.md`.
 
 ## Plánováno
 
