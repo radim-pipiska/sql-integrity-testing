@@ -784,8 +784,7 @@ Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně
 
 - `[POZOROVÁNO]` Po sabotážích: `git diff checks/payments_no_duplicate_all.sql` prázdný (po C2), `git diff` prázdný (po A3).
 - `[OVĚŘIT]` Prázdný `git diff` po A3 dokazuje návrat jen tehdy, když byla verze se strážcem v té době commitnutá.
-- `[POZOROVÁNO]` Zelený běh po úklidu: `6 passed in 0.06s`.
-- `[OVĚŘIT]` Exit code zeleného běhu nebyl zachycen.
+- `[POZOROVÁNO]` Zelený běh po úklidu: `6 passed in 0.06s`, `Exit code` = `0`. [výstup](screenshots/Monitor_green_run_final.png)
 - `[VÝKLAD]` Hlášky nyní rozlišují tři příčiny: 0 řádků, víc řádků, špatné hodnoty. Před opravou to bylo `TypeError` nebo nic.
 - `[OVĚŘIT]` Sabotáž s jediným duplicitním scénářem (hranice `>= 2`): tip `1 failed`.
 
