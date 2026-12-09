@@ -786,8 +786,10 @@ Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně
 - `[VÝKLAD]` Prázdný `git diff` po A3 návrat dokazuje: strážce v běhu A3 běžel, takže ho soubor obsahoval. Po návratu byl diff prázdný, takže ho obsahoval i index (commitnutá verze). Čas commitu z logu nepoznám a nepotřebuji ho.
 - `[POZOROVÁNO]` Zelený běh po úklidu a přejmenování funkce: `6 passed in 0.06s`, `echo $LASTEXITCODE` = `0` ([výstup](screenshots/Run16_green_final.png)).
 - `[VÝKLAD]` Hlášky nyní rozlišují tři příčiny: 0 řádků, víc řádků, špatné hodnoty. Před opravou to bylo `TypeError` nebo nic.
-- `[OVĚŘIT]` Sabotáž s jediným duplicitním scénářem (hranice `>= 2`): tip `1 failed`.
-- `[OVĚŘIT]` Sabotáž `pocet > 5` na současné verzi testu (naposledy změřeno v běhu 8b, před strážcem a `fetchall`). Tip: `2 failed, 4 passed`, strážce prošel.
+- `[POZOROVÁNO]` Sabotáž A4 (v `SCENARIOS` smazán `triplicita_stejne`, zbyl jediný duplicitní scénář), 9. 12.: `1 failed, 4 passed in 0.41s`, exit code `1`. Strážce spadl s novou hláškou `SCENARIOS musí obsahovat alespoň 2 duplicitní scénáře, nalezeno: ['duplicita_u_druhe']`. Tip předem seděl na výsledek i hlášku, jen jsem špatně napsal počet (psal jsem „5 testů `test_meridlo`“, ve skutečnosti 4 scénáře a strážce). [výstup](screenshots/Sabotage_A4.png)
+- `[POZOROVÁNO]` Sabotáž D (`pocet > 5` v `checks/payments_no_duplicate_all.sql`), 9. 12.: `2 failed, 4 passed in 0.20s`, exit code `1`. Strážce prošel, spadly `duplicita_u_druhe` a `triplicita_stejne` na `očekáváno 1 duplicit, ale měřidlo vrátilo 0`. Tip předem seděl.
+- `[POZOROVÁNO]` Po obou sabotážích `git checkout -- <soubor>` a prázdný `git diff`.
+- `[POZOROVÁNO]` Zelený běh po návratu (`6 passed`, exit code `0`) po těchto dvou sabotážích.
 
 ### Kvíz: strážce a stejný tvar vady (tip, neověřeno během)
 - `[VÝKLAD]` Scénáře `ORD-1001` ×3 a `ORD-1002` ×3 bez `duplicita_u_druhe` by strážcem prošly, protože hlídá jen počet.

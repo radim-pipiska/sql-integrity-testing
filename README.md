@@ -4,7 +4,7 @@ Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci,
 
 > **Důležité:** všechna data jsou **simulovaná ručními `INSERT`y**. Repozitář netestuje žádné reálné API ani produkční databázi. Pozorování se týká chování SQLite a mých dotazů, ne nějaké služby.
 
-Stav k 8. 12. 2026, rozpracováno.
+Stav k 9. 12. 2026, rozpracováno.
 
 ## Obsah
 
@@ -38,7 +38,7 @@ Stav k 8. 12. 2026, rozpracováno.
 11. **Test v kódu: měřidlo a soudce jsou dvě různé věci.** SQL soubor z `checks/` měří, Python porovnává s očekáváním **ze zadání**, ne z databáze ani ze vstupu (`len(...)` by u ztraceného zápisu vyšlo `0` a test by byl falešně zelený). Kontrola jednoho klíče nevidí duplicity jiných objednávek. Kontrola přes celou tabulku vrací dvě čísla (počet klíčů a počet duplicitních klíčů), protože duplicity samy neodhalí ztracený zápis. Bez `COALESCE` vrátila na prázdné tabulce `NULL`, v Pythonu `None`.
 12. **Test měřidla má jiné očekávání než kontrola dat.** Kontrola dat je červená, když najde vadu. Test měřidla je zelený, když vadu najde. Duplicitní scénáře jsou jediné, které prokážou, že měřidlo funguje: při sabotáži `pocet > 5` zčervenaly právě ony, zatímco tři scénáře bez duplicity zůstaly zelené.
 13. **Test měřidla potřebuje hlídače.** Prázdný seznam scénářů skončil jako `skipped` s exit code `0` (zelený běh bez jediného `assert`) a `fetchone()` tiše zahodil všechny řádky kromě prvního. Oba případy jsem odhalil sabotáží, opravil a ověřil.
-14. **Hláška testu musí odpovídat tomu, co kód hlídá.** Strážce hlásil „různé tvary vady“, ale kontroloval jen počet duplicitních scénářů. Rozpor jsem našel čtením kódu a opravil text hlášky. Pokusem zatím neověřeno.
+14. **Hláška testu musí odpovídat tomu, co kód hlídá.** Strážce hlásil „různé tvary vady“, ale kontroloval jen počet duplicitních scénářů. Rozpor jsem našel čtením kódu, opravil text hlášky a ověřil sabotáží (strážce s jediným duplicitním scénářem vypsal novou hlášku).
 
 ## Jak pracuji
 
@@ -72,7 +72,7 @@ Očekávaný výsledek: `6 passed` (strážce a pět scénářů). Sabotáže m�
 * ověření stavu po asynchronním zpracování (polling s limitem, sabotáž řádku, který se nikdy neobjeví)
 * `SELECT changes();` (počet smazaných řádků)
 * refaktoring testu (soubory `.sql` se čtou při každém scénáři znovu)
-* sabotáže: jediný duplicitní scénář, prohozené sloupce měřidla, `COALESCE` v pytestu
+* sabotáže: prohozené sloupce měřidla, `COALESCE` v pytestu
 
 ## Licence
 
