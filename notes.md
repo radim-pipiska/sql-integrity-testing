@@ -825,13 +825,28 @@ Na řádky neodkazuji, po každé úpravě se rozejdou. Odkazuji na funkce a ass
 
 ## 17. Refaktoring + sabotáže (`tests/test_payments_no_duplicate_all.py`), 10.–11. 12. 2026
 
+### Co se v refaktoringu změnilo
+* **Rozdíl aktuální verze oproti původnímu skriptu před refaktoringem (pouze 3 čisté změny):**
+  1. **Nová fixture `sql_soubory()`:** Přidána funkce označená `@pytest.fixture(scope="module")`, která načte `SCHEMA_PATH` a `CHECK_PATH` jednou pro celý modul a vrátí dvojici `(schema, check_sql)`.
+  2. **Parametr v `test_meridlo`:** Do hlavičky funkce přidán první argument `sql_soubory`.
+  3. **Rozbalení místo čtení z disku:** Na začátek těla `test_meridlo` vloženo `schema, check_sql = sql_soubory` místo opakovaného `read_text()` v každém z 5 scénářů.
+  * *(Veškerá ostatní logika — správa spojení přes `try/finally` a `conn.close()`, strážce `len(SCENARIOS) > 0` + `len(duplicitni) >= 2`, diagnostika `prvni_radek`, testovací data v `INSERT` i pojmenování `ROOT` — zůstala shodná s verzí před refaktoringem.)*
+* **Poznámka k postupu (první verzi refaktoringu napsala AI a změnila 5 věcí navíc mimo zadání):**
+  * Při prvním pokusu o refaktoring AI přepsala část okolního kódu z hlavy a zanesla do testu pět neplánovaných změn, které odhalila až kontrola přes `git diff` a `ResourceWarning`:
+  1. **Zavírání spojení:** `try/finally` s `conn.close()` nahradila za `with sqlite3.connect(":memory:") as conn` (které jen commitne/rollbackne transakci, ale spojení nezavře). Ověřeno přes `python -W error::ResourceWarning -m pytest tests -v` (`PytestUnraisableExceptionWarning: ResourceWarning: unclosed database` u všech 5 scénářů). **Vráceno zpět na `try/finally` + `conn.close()`.**
+  2. **Diagnostika při špatném počtu řádků:** Z hlášky u `len(rows) == 1` vypadla proměnná `prvni_radek`. **Vráceno zpět.**
+  3. **Hranice strážce:** Změněno z `len(SCENARIOS) > 0` na `>= 3` s jinou hláškou. **Vráceno zpět na `len(SCENARIOS) > 0`** (spolu s kontrolou `len(duplicitni) >= 2`).
+  4. **Vstupní data v `INSERT`:** Změněno na explicitní `id`, `10000` a `'paid'`. **Vráceno zpět na původní `(order_ref, 15000, 'PENDING')`.**
+  5. **Kosmetika:** Přejmenováno `ROOT` na `BASE_DIR` a smazán komentář o odvození cesty. **Vráceno zpět na `ROOT` s původním komentářem.**
+* **Platnost předchozího self-review:** Self-review ze dne **8. 12. 2026** platí pouze pro starou verzi testu před refaktoringem (zejména řádky týkající se správy databázového spojení a diagnostické hlášky u počtu řádků, které byly při refaktoringu dočasně dotčeny a následně vráceny).
+
 ### Shrnutí výsledků po refaktoringu (`@pytest.fixture(scope="module")`)
 
-| Běh / Sabotáž | Skutečný souhrn (`pytest 9.2.0`) | Kód | Co to dokazuje |
-| :--- | :--- | :---: | :--- |
-| **Zelený běh** | `6 passed` | `0` | Fixture načte oba SQL soubory jednou, izolace databází v `:memory:` zůstává zachovaná. |
-| **Přejmenování `payments_schema.sql`** | `1 passed, 5 errors` | `1` | Sběr testů nespadne (`collected 6 items`), strážce projde, chyba v setupu fixture se hlásí jako `ERROR` (cachuje se pro všech 5 scénářů). |
-| **`SCENARIOS = []`** | `1 failed, 1 skipped` | `1` | Strážce spadne dříve, než se fixture `sql_soubory` vůbec spustí. |
-| **`pocet > 5` v SQL** | `4 passed, 2 failed` | `1` | Strážce i pozitivní scénáře projdou, oba duplicitní scénáře spadnou jako `FAILED` v `assert`. |
+| Běh / Sabotáž | Tip předem (souhrn a hláška) | Skutečný souhrn (`pytest 9.2.0`) | Kód | Pozorování a výklad |
+| :--- | :--- | :--- | :---: | :--- |
+| **Zelený běh (`-W error::ResourceWarning`)** | `6 passed` (`0`), bez varování | `6 passed` | `0` | **[POZOROVÁNO]** Všech 6 položek prošlo zeleně bez `ResourceWarning`. **[VÝKLAD]** Fixture načte oba SQL soubory jednou, zatímco izolace `:memory:` databází (uzavíraných v `finally`) zůstává zachovaná pro každý scénář zvlášť. |
+| **Přejmenování `payments_schema.sql`** | `1 passed, 5 errors` (`1`) `[HYPOTÉZA]`; `ERROR at setup of test_meridlo[...]`, `FileNotFoundError: ...\\db\\payments_schema.sql` | `1 passed, 5 errors` | `1` | **[POZOROVÁNO]** Sběr nespadl (`collected 6 items`), strážce prošel, všech 5 scénářů skončilo jako `ERROR at setup of test_meridlo` se stejnou výjimkou `FileNotFoundError` na řádku 21. **[VÝKLAD]** Chyba nastala při přípravě fixture (setupu), nikoli při importu modulu, a `pytest` při `scope="module"` zachycenou výjimku ze setupu opakuje pro všechny navázané scénáře. |
+| **`SCENARIOS = []`** *(na 1. verzi refaktoringu)* | `1 failed, 1 skipped` (`1`) | `1 failed, 1 skipped` | `1` | **[POZOROVÁNO]** Strážce selhal na `AssertionError`, parametrizovaný test byl přeskočen (`SKIPPED`), chyba fixture se neobjevila. **[VÝKLAD]** Strážce spadne dříve, než se fixture `sql_soubory` vůbec spustí. |
+| **`pocet > 5` v SQL** | `4 passed, 2 failed` (`1`); `AssertionError: Scénář '...': očekáváno 1 duplicit, ale měřidlo vrátilo 0` | `4 passed, 2 failed` | `1` | **[POZOROVÁNO]** Strážce i první 3 pozitivní scénáře prošly, oba duplicitní scénáře (`duplicita_u_druhe`, `triplicita_stejne`) spadly na řádku 70 s přesně očekávanou hláškou `AssertionError`. **[VÝKLAD]** Fixture předala upravené SQL v pořádku a chyba se zachytila až v samotné kontrole výsledku (`FAILED`). |
 
-**Poznámka k izolaci databáze:** Fixture s `scope="module"` sdílí mezi testy výhradně neměnné texty SQL souborů (`schema` a `check_sql`), nikoli samotné databázové spojení. Každý scénář si dál otevírá vlastní čistou databázi `:memory:` a vkládá vlastní testovací řádky, takže se jednotlivé scénáře nemohou vzájemně ovlivnit ani zanechat zbytky dat.
+**Poznámka k izolaci databáze:** Fixture s `scope="module"` sdílí mezi testy výhradně neměnné texty SQL souborů (`schema` a `check_sql`), nikoli samotné databázové spojení. Každý scénář si dál otevírá vlastní čistou databázi `:memory:` (uzavíranou v `finally`) a vkládá vlastní testovací řádky, takže se jednotlivé scénáře nemohou vzájemně ovlivnit ani zanechat zbytky dat.
