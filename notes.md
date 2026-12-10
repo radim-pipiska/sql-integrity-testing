@@ -825,17 +825,13 @@ Na řádky neodkazuji, po každé úpravě se rozejdou. Odkazuji na funkce a ass
 
 ## 17. Refaktoring + sabotáže (`tests/test_payments_no_duplicate_all.py`), 10.–11. 12. 2026
 
-### Shrnutí výsledků po refaktoringu (@pytest.fixture(scope="module"))
+### Shrnutí výsledků po refaktoringu (`@pytest.fixture(scope="module")`)
 
+| Běh / Sabotáž | Skutečný souhrn (`pytest 9.2.0`) | Kód | Co to dokazuje |
+| :--- | :--- | :---: | :--- |
+| **Zelený běh** | `6 passed` | `0` | Fixture načte oba SQL soubory jednou, izolace databází v `:memory:` zůstává zachovaná. |
+| **Přejmenování `payments_schema.sql`** | `1 passed, 5 errors` | `1` | Sběr testů nespadne (`collected 6 items`), strážce projde, chyba v setupu fixture se hlásí jako `ERROR` (cachuje se pro všech 5 scénářů). |
+| **`SCENARIOS = []`** | `1 failed, 1 skipped` | `1` | Strážce spadne dříve, než se fixture `sql_soubory` vůbec spustí. |
+| **`pocet > 5` v SQL** | `4 passed, 2 failed` | `1` | Strážce i pozitivní scénáře projdou, oba duplicitní scénáře spadnou jako `FAILED` v `assert`. |
 
-Běh / Sabotáž	Skutečný souhrn (pytest 9.2.0)	Kód	Co to dokazuje
-Zelený běh
-	6 passed	0	Fixture načte oba SQL soubory jednou, izolace databází v :memory: zůstává zachovaná.
-Přejmenování payments_schema.sql
-	1 passed, 5 errors	1	Sběr testů nespadne (collected 6 items), strážce projde, chyba v setupu fixture se hlásí jako ERROR (cachuje se pro všech 5 scénářů).
-SCENARIOS =
-	1 failed, 1 skipped	1	Strážce spadne dříve, než se fixture sql_soubory vůbec spustí.
-pocet > 5 v SQL
-	4 passed, 2 failed	1	Strážce i pozitivní scénáře projdou, oba duplicitní scénáře spadnou jako FAILED v assert.
-
-Poznámka k izolaci databáze: Fixture s scope="module" sdílí mezi testy výhradně neměnné texty SQL souborů (schema a check_sql), nikoli samotné databázové spojení. Každý scénář si dál otevírá vlastní čistou databázi :memory: a vkládá vlastní testovací řádky, takže se jednotlivé scénáře nemohou vzájemně ovlivnit ani zanechat zbytky dat.
+**Poznámka k izolaci databáze:** Fixture s `scope="module"` sdílí mezi testy výhradně neměnné texty SQL souborů (`schema` a `check_sql`), nikoli samotné databázové spojení. Každý scénář si dál otevírá vlastní čistou databázi `:memory:` a vkládá vlastní testovací řádky, takže se jednotlivé scénáře nemohou vzájemně ovlivnit ani zanechat zbytky dat.
