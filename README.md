@@ -4,7 +4,7 @@ Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci,
 
 > **Důležité:** všechna data jsou **simulovaná ručními `INSERT`y**. Repozitář netestuje žádné reálné API ani produkční databázi. Pozorování se týká chování SQLite a mých dotazů, ne nějaké služby.
 
-Stav k 9. 12. 2026, rozpracováno.
+Stav k 11. 12. 2026, rozpracováno.
 
 ## Obsah
 
@@ -39,6 +39,7 @@ Stav k 9. 12. 2026, rozpracováno.
 12. **Test měřidla má jiné očekávání než kontrola dat.** Kontrola dat je červená, když najde vadu. Test měřidla je zelený, když vadu najde. Duplicitní scénáře jsou jediné, které prokážou, že měřidlo funguje: při sabotáži `pocet > 5` zčervenaly právě ony, zatímco tři scénáře bez duplicity zůstaly zelené.
 13. **Test měřidla potřebuje hlídače.** Prázdný seznam scénářů skončil jako `skipped` s exit code `0` (zelený běh bez jediného `assert`) a `fetchone()` tiše zahodil všechny řádky kromě prvního. Oba případy jsem odhalil sabotáží, opravil a ověřil.
 14. **Hláška testu musí odpovídat tomu, co kód hlídá.** Strážce hlásil „různé tvary vady“, ale kontroloval jen počet duplicitních scénářů. Rozpor jsem našel čtením kódu, opravil text hlášky a ověřil sabotáží (strážce s jediným duplicitním scénářem vypsal novou hlášku).
+15. **`with sqlite3.connect()` spojení neuzavře.** Po refaktoringu s `with` vypsal `-W error::ResourceWarning` pět varování `unclosed database` (Python 3.15.2). Běh přitom zůstal zelený a varování nezabrání průchodu. Spojení zavírám explicitně v `try/finally`.
 
 ## Jak pracuji
 
@@ -64,14 +65,13 @@ Pracovní skripty ze sekcí 12 a 13 (`scratch_*.py`) v repozitáři nejsou. Čis
 1. Nainstalujte pytest: `python -m pip install pytest`
 2. Spusťte `python -m pytest tests -v` (z kořene repozitáře; test je spustitelný i z jiných složek, viz sekce 15).
 
-Očekávaný výsledek: `6 passed` (strážce a pět scénářů). Sabotáže měřidla (např. změna `pocet > 1` na `pocet > 5` v `checks/payments_no_duplicate_all.sql`) a sabotáže samotného testu (prázdný `SCENARIOS`, žádný duplicitní scénář) jsou popsané v sekcích 14 a 16 v `notes.md`.
+Očekávaný výsledek: `6 passed` (strážce a pět scénářů). Sabotáže měřidla (např. změna `pocet > 1` na `pocet > 5` v `checks/payments_no_duplicate_all.sql`) a sabotáže samotného testu (prázdný `SCENARIOS`, žádný duplicitní scénář) jsou popsané v sekcích 14, 16 a 17 v `notes.md`.
 
 ## Plánováno
 
 * `UPDATE` a `DELETE` při zapnutých cizích klíčích
 * ověření stavu po asynchronním zpracování (polling s limitem, sabotáž řádku, který se nikdy neobjeví)
 * `SELECT changes();` (počet smazaných řádků)
-* refaktoring testu (soubory `.sql` se čtou při každém scénáři znovu)
 * sabotáže: prohozené sloupce měřidla, `COALESCE` v pytestu
 
 ## Licence

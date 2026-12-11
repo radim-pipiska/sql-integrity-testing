@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 10. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
+Stav k 11. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -823,30 +823,43 @@ Na řádky neodkazuji, po každé úpravě se rozejdou. Odkazuji na funkce a ass
 
 ---
 
-## 17. Refaktoring + sabotáže (`tests/test_payments_no_duplicate_all.py`), 10.–11. 12. 2026
+## 17. Refaktoring: čtení SQL souborů jednou (`@pytest.fixture(scope="module")`), 10.–11. 12. 2026
 
-### Co se v refaktoringu změnilo
-* **Rozdíl aktuální verze oproti původnímu skriptu před refaktoringem (pouze 3 čisté změny):**
-  1. **Nová fixture `sql_soubory()`:** Přidána funkce označená `@pytest.fixture(scope="module")`, která načte `SCHEMA_PATH` a `CHECK_PATH` jednou pro celý modul a vrátí dvojici `(schema, check_sql)`.
-  2. **Parametr v `test_meridlo`:** Do hlavičky funkce přidán první argument `sql_soubory`.
-  3. **Rozbalení místo čtení z disku:** Na začátek těla `test_meridlo` vloženo `schema, check_sql = sql_soubory` místo opakovaného `read_text()` v každém z 5 scénářů.
-  * *(Veškerá ostatní logika — správa spojení přes `try/finally` a `conn.close()`, strážce `len(SCENARIOS) > 0` + `len(duplicitni) >= 2`, diagnostika `prvni_radek`, testovací data v `INSERT` i pojmenování `ROOT` — zůstala shodná s verzí před refaktoringem.)*
-* **Poznámka k postupu (první verzi refaktoringu napsala AI a změnila 5 věcí navíc mimo zadání):**
-  * Při prvním pokusu o refaktoring AI přepsala část okolního kódu z hlavy a zanesla do testu pět neplánovaných změn, které odhalila až kontrola přes `git diff` a `ResourceWarning`:
-  1. **Zavírání spojení:** `try/finally` s `conn.close()` nahradila za `with sqlite3.connect(":memory:") as conn` (které jen commitne/rollbackne transakci, ale spojení nezavře). Ověřeno přes `python -W error::ResourceWarning -m pytest tests -v` (`PytestUnraisableExceptionWarning: ResourceWarning: unclosed database` u všech 5 scénářů). **Vráceno zpět na `try/finally` + `conn.close()`.**
-  2. **Diagnostika při špatném počtu řádků:** Z hlášky u `len(rows) == 1` vypadla proměnná `prvni_radek`. **Vráceno zpět.**
-  3. **Hranice strážce:** Změněno z `len(SCENARIOS) > 0` na `>= 3` s jinou hláškou. **Vráceno zpět na `len(SCENARIOS) > 0`** (spolu s kontrolou `len(duplicitni) >= 2`).
-  4. **Vstupní data v `INSERT`:** Změněno na explicitní `id`, `10000` a `'paid'`. **Vráceno zpět na původní `(order_ref, 15000, 'PENDING')`.**
-  5. **Kosmetika:** Přejmenováno `ROOT` na `BASE_DIR` a smazán komentář o odvození cesty. **Vráceno zpět na `ROOT` s původním komentářem.**
-* **Platnost předchozího self-review:** Self-review ze dne **8. 12. 2026** platí pouze pro starou verzi testu před refaktoringem (zejména řádky týkající se správy databázového spojení a diagnostické hlášky u počtu řádků, které byly při refaktoringu dočasně dotčeny a následně vráceny).
+Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou jednou za modul, ne při každém scénáři. Fixture se nevyhodnocuje při importu, takže chybějící soubor už nezablokuje sběr (rozdíl proti běhu 9b).
 
-### Shrnutí výsledků po refaktoringu (`@pytest.fixture(scope="module")`)
+### Co se změnilo
+- Záměr: fixture `sql_soubory()` vrací `schema, check_sql`, `test_meridlo` ji dostane jako parametr a rozbalí.
+- `/AI` První verze refaktoringu (commit `35b1bf0`, pushnutý) vznikla s pomocí AI a obsahovala pět nezadaných změn: `with sqlite3.connect()` místo `try/finally` s `close()`, chybějící `prvni_radek` v hlášce, hranice strážce `>= 3`, jiná vstupní data v `INSERT` (explicitní `id`, `10000`, `'paid'`), přejmenování `ROOT` na `BASE_DIR` bez komentáře.
+- `[POZOROVÁNO]` Změny odhalila kontrola `git diff` při review. Chybu se zavíráním spojení potvrdil běh 17a.
+- Oprava je v dalším commitu [DOPLNIT: hash a ověření, že je pushnutý].
+- `[OVĚŘIT]` Úplný rozdíl proti verzi před refaktoringem: `git diff 1df3824 -- tests/test_payments_no_duplicate_all.py`. Aktuální soubor má kosmetické rozdíly (inline `INSERT`, `.parent.parent` místo `.parents[1]`, `order_ref` místo `ref`, jiné texty hlášek).
 
-| Běh / Sabotáž | Tip předem (souhrn a hláška) | Skutečný souhrn (`pytest 9.2.0`) | Kód | Pozorování a výklad |
-| :--- | :--- | :--- | :---: | :--- |
-| **Zelený běh (`-W error::ResourceWarning`)** | `6 passed` (`0`), bez varování | `6 passed` | `0` | **[POZOROVÁNO]** Všech 6 položek prošlo zeleně bez `ResourceWarning`. **[VÝKLAD]** Fixture načte oba SQL soubory jednou, zatímco izolace `:memory:` databází (uzavíraných v `finally`) zůstává zachovaná pro každý scénář zvlášť. |
-| **Přejmenování `payments_schema.sql`** | `1 passed, 5 errors` (`1`) `[HYPOTÉZA]`; `ERROR at setup of test_meridlo[...]`, `FileNotFoundError: ...\\db\\payments_schema.sql` | `1 passed, 5 errors` | `1` | **[POZOROVÁNO]** Sběr nespadl (`collected 6 items`), strážce prošel, všech 5 scénářů skončilo jako `ERROR at setup of test_meridlo` se stejnou výjimkou `FileNotFoundError` na řádku 21. **[VÝKLAD]** Chyba nastala při přípravě fixture (setupu), nikoli při importu modulu, a `pytest` při `scope="module"` zachycenou výjimku ze setupu opakuje pro všechny navázané scénáře. |
-| **`SCENARIOS = []`** *(na 1. verzi refaktoringu)* | `1 failed, 1 skipped` (`1`) | `1 failed, 1 skipped` | `1` | **[POZOROVÁNO]** Strážce selhal na `AssertionError`, parametrizovaný test byl přeskočen (`SKIPPED`), chyba fixture se neobjevila. **[VÝKLAD]** Strážce spadne dříve, než se fixture `sql_soubory` vůbec spustí. |
-| **`pocet > 5` v SQL** | `4 passed, 2 failed` (`1`); `AssertionError: Scénář '...': očekáváno 1 duplicit, ale měřidlo vrátilo 0` | `4 passed, 2 failed` | `1` | **[POZOROVÁNO]** Strážce i první 3 pozitivní scénáře prošly, oba duplicitní scénáře (`duplicita_u_druhe`, `triplicita_stejne`) spadly na řádku 70 s přesně očekávanou hláškou `AssertionError`. **[VÝKLAD]** Fixture předala upravené SQL v pořádku a chyba se zachytila až v samotné kontrole výsledku (`FAILED`). |
+### Běh 17a: `python -W error::ResourceWarning -m pytest tests -v` na verzi z `35b1bf0`
+- Tip předem: všechny testy zelené. Varování jsem nepředpověděl.
+- `[POZOROVÁNO]` `6 passed in 0.07s`, po souhrnu pět varování `PytestUnraisableExceptionWarning ... ResourceWarning: unclosed database in <sqlite3.Connection ...>`. Exit code nezachycen.
+- `[VÝKLAD]` `with sqlite3.connect(...)` spojení neuzavřelo. Pět různých objektů spojení odpovídá pěti scénářům.
+- `[VÝKLAD]` `-W error::ResourceWarning` běh nezčervenal (varování přišla jako `PytestUnraisableExceptionWarning` po souhrnu). Samo o sobě to není brána.
+- `[OVĚŘIT]` Zda běh zčervená s `-W error::pytest.PytestUnraisableExceptionWarning`.
 
-**Poznámka k izolaci databáze:** Fixture s `scope="module"` sdílí mezi testy výhradně neměnné texty SQL souborů (`schema` a `check_sql`), nikoli samotné databázové spojení. Každý scénář si dál otevírá vlastní čistou databázi `:memory:` (uzavíranou v `finally`) a vkládá vlastní testovací řádky, takže se jednotlivé scénáře nemohou vzájemně ovlivnit ani zanechat zbytky dat.
+### Běh 17b: po opravě (`try/finally` + `conn.close()`)
+- Tip předem: nezapsán.
+- `[POZOROVÁNO]` `6 passed in 0.06s`, `echo $LASTEXITCODE` = `0`, žádné varování.
+
+### Běh 17c: přejmenování `db/payments_schema.sql`
+- Tip předem: `1 passed, 5 errors`, kód 1, `ERROR at setup of test_meridlo[...]`, `FileNotFoundError` na řádku se `SCHEMA_PATH.read_text` ve fixture.
+- `[POZOROVÁNO]` Přesně tak (`collected 6 items`, řádek 21 ve fixture). Soubor vrácen, `git status` bez změny v `db/`.
+- `[VÝKLAD]` Chyba nastala při setupu, ne při sběru. Je to ale stále jedna příčina v pěti červených řádcích (viz běh 9d).
+- `[HYPOTÉZA]` Pytest u `scope="module"` ukládá výjimku ze setupu a opakuje ji pro další scénáře. Z výpisu se nepozná, zda se soubor četl jednou, nebo pětkrát.
+
+### Běh 17d: `pocet > 5` v `checks/payments_no_duplicate_all.sql`
+- Tip předem: `4 passed, 2 failed`, kód 1, `očekáváno 1 duplicit, ale měřidlo vrátilo 0` u obou duplicitních scénářů. `prvni_radek` se nevypíše, protože dotaz vrací jeden řádek.
+- `[POZOROVÁNO]` Přesně tak, řádek 70. Po `git checkout --` zelený běh `6 passed`, kód 0.
+
+### Běh 17e: `SCENARIOS = []`
+- `[POZOROVÁNO]` Na první verzi refaktoringu (hranice `>= 3`): `1 failed, 1 skipped`, kód 1. Tip seděl.
+- `[OVĚŘIT]` Na aktuální verzi (`> 0`). Tip: `1 failed, 1 skipped`, kód 1, `SCENARIOS nesmí být prázdné, nalezeno: 0`.
+
+### Otevřené
+- `[OVĚŘIT]` `python -m pytest tests -v --setup-show`: čte se `sql_soubory` jednou (jeden řádek `SETUP M`)?
+- Hranice strážce: [DOPLNIT: proč `> 0`, ne `>= 3`].
+- `[VÝKLAD]` Self-review z 8. 12. platí pro logiku (hlídače, počet řádků, očekávání ze scénářů). Pokrývá i nově oddělené čtení souborů: chybějící soubor je teď `ERROR` (běh 17c). Po `git diff` proti `1df3824` zkontrolovat znovu.
