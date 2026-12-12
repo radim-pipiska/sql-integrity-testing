@@ -84,7 +84,6 @@ Očekávaný výsledek: `6 passed` (strážce sady a pět scénářů). Sabotá�
 * ověření stavu po asynchronním zpracování (polling s limitem, sabotáž řádku, který se nikdy neobjeví)
 * `SELECT changes();` (počet smazaných řádků)
 * sabotáže: prohozené sloupce měřidla, `COALESCE` v pytestu
-* ověřit, kdy neuzavřené sqlite spojení vyvolá `ResourceWarning` (rozpor mezi běhy 17a a 17g)
 
 ## Licence
 

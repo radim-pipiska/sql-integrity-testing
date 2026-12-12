@@ -845,7 +845,6 @@ Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou
 - Tip předem: všechny testy zelené. Varování jsem nepředpověděl.
 - `[POZOROVÁNO]` `6 passed in 0.07s`, po souhrnu pět varování `PytestUnraisableExceptionWarning ... ResourceWarning: unclosed database in <sqlite3.Connection ...>`. Exit code nezachycen.
 - `[VÝKLAD]` `with sqlite3.connect(...)` spojení neuzavřelo. Pět různých objektů spojení odpovídá pěti scénářům.
-- `[VÝKLAD]` `-W error::ResourceWarning` běh nezčervenal (varování přišla jako `PytestUnraisableExceptionWarning` po souhrnu). Samo o sobě to není brána.
 - `[POZOROVÁNO]` Neuzavřený soubor s `-W error::pytest.PytestUnraisableExceptionWarning` zčervenal (17h), neuzavřené sqlite spojení ne (17g). Viz níže.
 
 ### Běh 17b: po opravě (`try/finally` + `conn.close()`)
@@ -874,7 +873,13 @@ Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou
 ### Běh 17g: neuzavřené sqlite spojení
 - Tip předem: běh zčervená, kód 1. **Tip se nepotvrdil.**
 - `[POZOROVÁNO]` Příkaz `python -m pytest tests -W error::pytest.PytestUnraisableExceptionWarning`, `6 passed`, kód 0, bez varování. Soubor s `pass` místo `conn.close()` jsem při pokusu nezdokumentoval (`git diff` chybí).
-- `[OVĚŘIT]` Rozpor s během 17a (pět varování `unclosed database` u `:memory:` spojení, `python -W error::ResourceWarning -m pytest tests -v`). Příčina neznámá. Opakovat pokus s jednou změnou (stejný příkaz jako v 17a, v souboru jen `pass`, `git diff` při sabotáži).
+- `[POZOROVÁNO]` Opakování s jednou změnou a `git diff` (`- conn.close()` -> `+ pass`):
+  - `python -W error::ResourceWarning -m pytest tests -v`: `6 passed`, kód 0, na konci 5× `PytestUnraisableExceptionWarning` (obalující `ResourceWarning: unclosed database` při `gc.collect()`).
+  - `python -m pytest tests -W error::pytest.PytestUnraisableExceptionWarning`: `6 passed`, kód 0, bez varování.
+  - Po vrácení `conn.close()` byl `git diff` prázdný.
+- `[POZOROVÁNO]` Varování `unclosed database` přišlo jen v běhu, kde byl `ResourceWarning` zapnutý na úrovni interpretru (`python -W error::ResourceWarning`). Samotné `-W error::pytest.PytestUnraisableExceptionWarning` za `tests` nic nezachytilo.
+- `[VÝKLAD]` Rozpor 17a vs. 17g tedy vysvětluje rozdíl ve filtrech `-W`. Je to shoda s tím, co o výchozím ignorování `ResourceWarning` říká dokumentace Pythonu (z dokumentace, ne z mého logu).
+- `[POZOROVÁNO]` Ani s `python -W error::ResourceWarning` běh nezčervenal (kód 0, varování až po souhrnu). Brána pro sqlite spojení tedy nefunguje, jen upozorní.
 
 ### Běh 17h: neuzavřený soubor
 - `[POZOROVÁNO]` Do testu jsem dočasně přidal `open(SCHEMA_PATH, encoding="utf-8")`. Podle tracebacku (řádek 34) na úrovni modulu, ne ve strážci. Příkaz `python -m pytest tests -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning`: `5 passed, 1 error`, kód 1, `ERROR at setup of test_scenarios_strazce`, `PytestUnraisableExceptionWarning ... finalizing file`.
