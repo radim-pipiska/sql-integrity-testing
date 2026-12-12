@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 11. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
+Stav k 12. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -831,15 +831,22 @@ Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou
 - Záměr: fixture `sql_soubory()` vrací `schema, check_sql`, `test_meridlo` ji dostane jako parametr a rozbalí.
 - `/AI` První verze refaktoringu (commit `35b1bf0`, pushnutý) vznikla s pomocí AI a obsahovala pět nezadaných změn: `with sqlite3.connect()` místo `try/finally` s `close()`, chybějící `prvni_radek` v hlášce, hranice strážce `>= 3`, jiná vstupní data v `INSERT` (explicitní `id`, `10000`, `'paid'`), přejmenování `ROOT` na `BASE_DIR` bez komentáře.
 - `[POZOROVÁNO]` Změny odhalila kontrola `git diff` při review. Chybu se zavíráním spojení potvrdil běh 17a.
-- Oprava je v dalším commitu [DOPLNIT: hash a ověření, že je pushnutý].
-- `[OVĚŘIT]` Úplný rozdíl proti verzi před refaktoringem: `git diff 1df3824 -- tests/test_payments_no_duplicate_all.py`. Aktuální soubor má kosmetické rozdíly (inline `INSERT`, `.parent.parent` místo `.parents[1]`, `order_ref` místo `ref`, jiné texty hlášek).
+- Oprava vrácena v dalším commitu (pushnutý na `origin/main`).
+- `[POZOROVÁNO]` Úplný rozdíl proti verzi před refaktoringem (`git diff 1df3824 -- tests/test_payments_no_duplicate_all.py`):
+  - Tip předem: v diffu bude jen fixture, nový parametr a rozbalení. **Tip se nepotvrdil** — diff obsahuje i kosmetické rozdíly, které vznikly při úpravě s AI (tip jsem psal bez znalosti přesného znění commitu `1df3824`):
+    - `.parent.parent` místo `.parents[1]` a jiný komentář u `ROOT`,
+    - smazaná modulová konstanta `INSERT` a rozepsání dotazu přímo v těle testu,
+    - `ref` přejmenováno na `order_ref`, `klice` na `pocet_klicu` a `duplicity` na `pocet_duplicit`,
+    - jiný text hlášky u strážce (`nesmí být prázdné`) i u `len(rows) == 1`,
+    - jiné zalomení `@pytest.mark.parametrize` (`"nazev,orders,..."` bez mezer).
+  - Chování se nezměnilo (`try/finally` + `conn.close()`, `prvni_radek`, hranice `> 0`, vstupní data `15000` / `'PENDING'` sedí).
 
 ### Běh 17a: `python -W error::ResourceWarning -m pytest tests -v` na verzi z `35b1bf0`
 - Tip předem: všechny testy zelené. Varování jsem nepředpověděl.
 - `[POZOROVÁNO]` `6 passed in 0.07s`, po souhrnu pět varování `PytestUnraisableExceptionWarning ... ResourceWarning: unclosed database in <sqlite3.Connection ...>`. Exit code nezachycen.
 - `[VÝKLAD]` `with sqlite3.connect(...)` spojení neuzavřelo. Pět různých objektů spojení odpovídá pěti scénářům.
 - `[VÝKLAD]` `-W error::ResourceWarning` běh nezčervenal (varování přišla jako `PytestUnraisableExceptionWarning` po souhrnu). Samo o sobě to není brána.
-- `[OVĚŘIT]` Zda běh zčervená s `-W error::pytest.PytestUnraisableExceptionWarning`.
+- `[POZOROVÁNO]` Neuzavřený soubor s `-W error::pytest.PytestUnraisableExceptionWarning` zčervenal (17h), neuzavřené sqlite spojení ne (17g). Viz níže.
 
 ### Běh 17b: po opravě (`try/finally` + `conn.close()`)
 - Tip předem: nezapsán.
@@ -857,9 +864,25 @@ Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou
 
 ### Běh 17e: `SCENARIOS = []`
 - `[POZOROVÁNO]` Na první verzi refaktoringu (hranice `>= 3`): `1 failed, 1 skipped`, kód 1. Tip seděl.
-- `[OVĚŘIT]` Na aktuální verzi (`> 0`). Tip: `1 failed, 1 skipped`, kód 1, `SCENARIOS nesmí být prázdné, nalezeno: 0`.
+- `[POZOROVÁNO]` Na aktuální verzi (`> 0`): tip se potvrdil — `collected 2 items`, `1 failed, 1 skipped`, kód `1`, `AssertionError: SCENARIOS nesmí být prázdné, nalezeno: 0`. Po vrácení čistý `git diff` a zelený běh `6 passed`, kód `0`.
 
-### Otevřené
-- `[OVĚŘIT]` `python -m pytest tests -v --setup-show`: čte se `sql_soubory` jednou (jeden řádek `SETUP M`)?
-- Hranice strážce: [DOPLNIT: proč `> 0`, ne `>= 3`].
-- `[VÝKLAD]` Self-review z 8. 12. platí pro logiku (hlídače, počet řádků, očekávání ze scénářů). Pokrývá i nově oddělené čtení souborů: chybějící soubor je teď `ERROR` (běh 17c). Po `git diff` proti `1df3824` zkontrolovat znovu.
+### Běh 17f: `--setup-show`
+- Tip předem: `SETUP M sql_soubory` jednou, před prvním testem v modulu.
+- `[POZOROVÁNO]` `SETUP M sql_soubory` jednou, těsně před `test_meridlo[prazdna_tabulka]`, `TEARDOWN M` jednou po posledním scénáři. Strážce běžel před ním a fixture nepoužil. Tip seděl, kromě formulace „před prvním testem“ (správně: před prvním testem, který fixture používá).
+- `[VÝKLAD]` Soubory se čtou jednou za modul. Z výpisu `SETUP` je to vidět, čtení z disku jsem přímo neměřil.
+
+### Běh 17g: neuzavřené sqlite spojení
+- Tip předem: běh zčervená, kód 1. **Tip se nepotvrdil.**
+- `[POZOROVÁNO]` Příkaz `python -m pytest tests -W error::pytest.PytestUnraisableExceptionWarning`, `6 passed`, kód 0, bez varování. Soubor s `pass` místo `conn.close()` jsem při pokusu nezdokumentoval (`git diff` chybí).
+- `[OVĚŘIT]` Rozpor s během 17a (pět varování `unclosed database` u `:memory:` spojení, `python -W error::ResourceWarning -m pytest tests -v`). Příčina neznámá. Opakovat pokus s jednou změnou (stejný příkaz jako v 17a, v souboru jen `pass`, `git diff` při sabotáži).
+
+### Běh 17h: neuzavřený soubor
+- `[POZOROVÁNO]` Do testu jsem dočasně přidal `open(SCHEMA_PATH, encoding="utf-8")`. Podle tracebacku (řádek 34) na úrovni modulu, ne ve strážci. Příkaz `python -m pytest tests -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning`: `5 passed, 1 error`, kód 1, `ERROR at setup of test_scenarios_strazce`, `PytestUnraisableExceptionWarning ... finalizing file`.
+- `[VÝKLAD]` Únik vznikl při importu, pytest ho vyhodnotil až při setupu prvního testu.
+- `[POZOROVÁNO]` Po vrácení `6 passed`, kód 0.
+- `[OVĚŘIT]` `git diff` po vrácení (prázdný?).
+- `[VÝKLAD]` Brána umí selhat na neuzavřeném souboru. Na neuzavřeném sqlite spojení to v mém pokusu neprokázala, takže na ni jako na jedinou pojistku nespoléhám. Spojení zavírám explicitně v `try/finally`.
+
+### Otevřené a závěry
+- Hranice strážce `len(SCENARIOS) > 0`: první podmínka je vedle `len(duplicitni) >= 2` redundantní, protože prázdný seznam by spadl i na druhé. Nechávám ji kvůli přesnější hlášce („prázdné“ vs. „nalezeno: []“).
+- `[VÝKLAD]` Self-review z 8. 12. se po kontrole `git diff 1df3824` považuje za platné pro logiku (hlídače, počet řádků včetně `prvni_radek`, `try/finally`, očekávání ze scénářů) a pokrývá i oddělené čtení souborů (chybějící soubor je `ERROR` v setupu, běh 17c).
