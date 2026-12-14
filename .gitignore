@@ -2,3 +2,4 @@
 scratch_*.py
 .pytest_cache/
 __pycache__/
+check_links.py
