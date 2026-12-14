@@ -1,4 +1,19 @@
 # /AI - Vygenerováno s pomocí AI pro kontrolu odkazů na screenshoty
+"""
+Kontroluje odkazy na screenshoty v souborech notes.md a README.md.
+
+Co skript kontroluje:
+- Odkazy v Markdownu přesně ve tvaru `(screenshots/...)` bez mezer v cestě.
+- Existenci cílového souboru včetně přesné shody velikosti písmen (důležité pro GitHub/Linux,
+  protože Windows velikost písmen v názvech souborů nerozlišuje).
+
+Co skript NEkontroluje (limity):
+- Odkazy na jiné složky (např. `docs/`, `checks/`), odkazy začínající `./screenshots/...`,
+  odkazy s mezerou v názvu ani odkaz na samotnou složku `screenshots/`.
+- Relativní cesty vůči umístění Markdown souboru – cesty vyhodnocuje vždy od aktuální
+  pracovní složky (nutno spouštět z kořene repozitáře).
+- Obrácenou kontrolu (sirotky ve složce `screenshots/`, na které neodkazuje žádný dokument).
+"""
 import re
 import sys
 from pathlib import Path
