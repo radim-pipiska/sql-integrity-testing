@@ -894,37 +894,26 @@ Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou
 
 ---
 
-## 18. Kontrola odkazů na screenshoty (`check_links.py`)
+## 18. Kontrola odkazů na screenshoty (`check_links.py`), 14. 12. 2026
 
-* **Tip předem:** nezapsán. [výstup](screenshots/Check_of_links_to_screenshots.png)
-* **Co kontroluji:** Platnost odkazů na složku `screenshots/` v `notes.md` a `README.md`, včetně přesné shody velikosti písmen...
-* **Pokus (sabotáž velikosti písmen na Windows):** Přejmenování `screenshots/Run8a_pytest_green.png` na `screenshots/run8a_pytest_green.png` přes dočasný název `_tmp_case.png`.
-* **[POZOROVÁNO]:** Windows i lokální Git (`core.ignorecase`) změnu nezobrazily jako úpravu souboru, ale `check_links.py` rozpor zachytil a vrátil exit kód `1`:
+Skript `check_links.py` v kořeni projde `notes.md` a `README.md`, najde odkazy ve tvaru `(screenshots/...)` a hlásí ty, jejichž soubor neexistuje (včetně rozdílu ve velikosti písmen). Exit code `1` při mrtvém odkazu, `0` když jsou všechny platné. `/AI` Kód vznikl s pomocí AI.
+
+### Pokus: velikost písmen
+- Tip předem: 1 mrtvý odkaz, exit code `1`. Windows soubor najde (`path.exists()` je `True`), ale porovnání názvu s obsahem složky je přesné.
+- Sabotáž: `screenshots/Run8a_pytest_green.png` → `_tmp_case.png` → `run8a_pytest_green.png` (dvoukrokově, protože změna jen velikosti písmen).
+- `[POZOROVÁNO]` ([výstup](screenshots/Check_of_links_to_screenshots.png))
 
 ```text
-PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> python check_links.py
 notes.md: nalezeno 22 odkazů
 README.md: nalezeno 0 odkazů
---------------------------------------------------
 Celkem odkazů: 22 | Mrtvých odkazů: 1
-
-Nalezené mrtvé odkazy:
   - notes.md:662 -> screenshots/Run8a_pytest_green.png
-PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> echo $LASTEXITCODE
+echo $LASTEXITCODE
 1
 ```
 
-* **[POZOROVÁNO] (běh po návratu):** Po vrácení původního názvu `Run8a_pytest_green.png` skript hlásí `0` mrtvých odkazů a exit kód `0`:
-
-```text
-PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> python check_links.py
-notes.md: nalezeno 22 odkazů
-README.md: nalezeno 0 odkazů
---------------------------------------------------
-Celkem odkazů: 22 | Mrtvých odkazů: 0
-Všechny odkazy jsou platné.
-PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> echo \$LASTEXITCODE
-0
-```
-
-* **Závěr:** Kontrola shody velikosti písmen funguje i na Windows a zachytí mrtvý odkaz dřív, než se projeví na GitHubu. Kód skriptu i dokumentace jeho limitů jsou v `check_links.py` (commit `efcac93`).
+- `[POZOROVÁNO]` Po vrácení názvu: `0` mrtvých odkazů, exit code `0`, `git status` ukazuje jen změnu `check_links.py`.
+- `[POZOROVÁNO]` Po přidání odkazu na nový screenshot v této sekci: `23` odkazů, `0` mrtvých.
+- `[OVĚŘIT]` Zda Git ukázal přejmenování jen ve velikosti písmen během sabotáže (`git status` jsem spustil až po návratu).
+- `[VÝKLAD]` Skript chytí rozdíl ve velikosti písmen, který by na Windows prošel, ale na GitHubu by odkaz nefungoval. Na GitHubu jsem to nezkoušel.
+- `[VÝKLAD]` Skript hledá jen odkazy ve tvaru `(screenshots/...)`. Odkazy na jiné složky, na `./screenshots/...` nebo na samotnou složku `screenshots/` nekontroluje (README má 0 nalezených odkazů).

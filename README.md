@@ -37,6 +37,7 @@ Očekávaný výsledek: `6 passed` (strážce sady a pět scénářů). Sabotá�
   * `payments_autoinc.sql`: tabulka `payments` s `AUTOINCREMENT`, načítá se **místo** `payments.sql`
   * `payments_unique.sql`: tabulka `payments_u` s `UNIQUE` na `order_ref`
   * `schema_fk.sql`: `orders` a `order_items` (cizí klíče a osiřelé záznamy)
+* [`check_links.py`](check_links.py): kontrola odkazů na screenshoty v `notes.md` a `README.md` (spuštění `python check_links.py` z kořene). Sabotáž kontroly odkazů je popsána v sekci 18 v `notes.md`.
 
 ## Hlavní zjištění
 
