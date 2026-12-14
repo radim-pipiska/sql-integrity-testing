@@ -891,3 +891,40 @@ Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou
 ### Otevřené a závěry
 - Hranice strážce `len(SCENARIOS) > 0`: první podmínka je vedle `len(duplicitni) >= 2` redundantní, protože prázdný seznam by spadl i na druhé. Nechávám ji kvůli přesnější hlášce („prázdné“ vs. „nalezeno: []“).
 - `[VÝKLAD]` Self-review z 8. 12. se po kontrole `git diff 1df3824` považuje za platné pro logiku (hlídače, počet řádků včetně `prvni_radek`, `try/finally`, očekávání ze scénářů) a pokrývá i oddělené čtení souborů (chybějící soubor je `ERROR` v setupu, běh 17c).
+
+---
+
+## 18. Kontrola odkazů na screenshoty (`check_links.py`)
+
+* **Tip předem:** nezapsán. [výstup](screenshots/Check_of_links_to_screenshots.png)
+* **Co kontroluji:** Platnost odkazů na složku `screenshots/` v `notes.md` a `README.md`, včetně přesné shody velikosti písmen...
+* **Pokus (sabotáž velikosti písmen na Windows):** Přejmenování `screenshots/Run8a_pytest_green.png` na `screenshots/run8a_pytest_green.png` přes dočasný název `_tmp_case.png`.
+* **[POZOROVÁNO]:** Windows i lokální Git (`core.ignorecase`) změnu nezobrazily jako úpravu souboru, ale `check_links.py` rozpor zachytil a vrátil exit kód `1`:
+
+```text
+PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> python check_links.py
+notes.md: nalezeno 22 odkazů
+README.md: nalezeno 0 odkazů
+--------------------------------------------------
+Celkem odkazů: 22 | Mrtvých odkazů: 1
+
+Nalezené mrtvé odkazy:
+  - notes.md:662 -> screenshots/Run8a_pytest_green.png
+PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> echo $LASTEXITCODE
+1
+```
+
+* **[POZOROVÁNO] (běh po návratu):** Po vrácení původního názvu `Run8a_pytest_green.png` skript hlásí `0` mrtvých odkazů a exit kód `0`:
+
+```text
+PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> python check_links.py
+notes.md: nalezeno 22 odkazů
+README.md: nalezeno 0 odkazů
+--------------------------------------------------
+Celkem odkazů: 22 | Mrtvých odkazů: 0
+Všechny odkazy jsou platné.
+PS C:\Users\radim\OneDrive\Dokumenty\GitHub\sql-integrity-testing> echo \$LASTEXITCODE
+0
+```
+
+* **Závěr:** Kontrola shody velikosti písmen funguje i na Windows a zachytí mrtvý odkaz dřív, než se projeví na GitHubu. Kód skriptu i dokumentace jeho limitů jsou v `check_links.py` (commit `efcac93`).
