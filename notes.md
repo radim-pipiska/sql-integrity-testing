@@ -1,6 +1,6 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 14. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
+Stav k 21. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
@@ -245,7 +245,7 @@ Parse error near line 13: near "foreign_key_check": syntax error
 * `[POZOROVÁNO]` `PRAGMA foreign_key_check;` osiřelý řádek našel i bez zapnutého `foreign_keys = ON`.
 * `[POZOROVÁNO]` Výsledek kontroly se mění podle aktuálních dat, neukládá se.
 * `[VÝKLAD]` Kontrola nad prázdnou tabulkou je prázdná, stejně jako nad tisíci platnými řádky. Aby test něco dokazoval, musí ověřit i očekávaný počet řádků.
-* `[POZOROVÁNO]` Prázdný výsledek se vypíše různě: v `.mode column` nic (ani hlavičku), v rámečkovém režimu (výchozí po spuštění) jen hlavičku bez řádků. Zjištěno ve dvou různých relacích. `[OVĚŘIT]` přepnutím `.mode` v jedné relaci.
+* `[POZOROVÁNO]` SQLite 3.54.1, jedna relace, dotaz `SELECT 1 AS a WHERE 1 = 0;`: výchozí režim (`.mode` vypsal `qbox ...`) vypsal rámeček jen s hlavičkou `a`, `.mode column` s `.headers on` nevypsal nic a `.mode box` také nic. Tip předem byl jen částečně správný. `[VÝKLAD]` Dřívější formulace „rámečkový režim“ spojovala dva různé režimy, při čtení prázdného výsledku proto uvádím název režimu. Pořadí příkazů (`.headers on` před `.mode box`) jsem neměnil, o příčině rozdílu nic netvrdím.
 
 ---
 
@@ -419,7 +419,7 @@ Error near line 8: cannot rollback - no transaction is active
 * `[VÝKLAD]` `ROLLBACK` vrátí jen to, co proběhlo v téže transakci téhož spojení. Data, která potvrdila testovaná aplikace přes své vlastní spojení, tak neuklidím.
 * `[VÝKLAD]` Test, který se hned po volání API dotáže databáze z jiného spojení, může vidět starý stav, pokud aplikace ještě nepotvrdila transakci. Souvisí to s ověřováním stavu po asynchronním zpracování (polling s limitem od analytika, týdny 5–6).
 * `[HYPOTÉZA]` Zámek při zápisu ze druhého spojení je chování SQLite v tomto nastavení. Jiné databáze (např. se zámky na úrovni řádků) se mohou chovat jinak. Nezkoušeno.
-* `[OVĚŘIT]` `SELECT changes();` hned po `DELETE` (počet smazaných řádků).
+* `[POZOROVÁNO]` `changes()` na tabulce `t` se třemi řádky: po `DELETE` dvou řádků `2`, po dalším `SELECT changes();` stále `2`, po `DELETE` bez shody `0`, `COUNT(*)` pak `1`. Tipy předem seděly. `[VÝKLAD]` `changes()` hlásí poslední `INSERT`/`UPDATE`/`DELETE` v daném spojení, čtu ho tedy hned po mazání. Python ekvivalent jsem nezkoušel.
 * `[OTÁZKA NA ANALYTIKA]` Jak dlouho trvá transakce aplikace a kdy se zapsaná data považují za potvrzená?
 
 ---
@@ -562,8 +562,10 @@ očekáváno=1 skutečně=1 -> PASS
 - Hypotéza o agregačním měřidle (druhé číslo kvůli prázdné tabulce) je vyzkoušena v sekci 13.
 
 ### Otevřené
-- Parametrizace klíče (`:order_ref`) v `checks/payments_no_duplicate.sql`, v CLI přes `.parameter set` `[OVĚŘIT]`.
 - Čistý test měřidla vznikl v sekci 14 (`tests/test_payments_no_duplicate_all.py`).
+
+### Plánováno
+- Parametrizace klíče (`:order_ref`) v `checks/payments_no_duplicate.sql`, v Pythonu přes slovník parametrů (nezkoušeno).
 
 ---
 
@@ -622,7 +624,7 @@ Případ: ztracený zápis | stav tabulky: []
 - Můj tip před sabotáží: změní se prázdná tabulka (případy 1 a 5), `SUM` vrátí `NULL`, v Pythonu `None`, a podmínka `None == 0` selže.
 - `[POZOROVÁNO]` U případů 1 a 5 `duplicity: očekáváno=0, skutečně=None [FAIL]`, ostatní řádky beze změny.
 - `[VÝKLAD]` Případ 5 byl červený už kvůli klíčům, takže `COALESCE` jednoznačně prokazuje jen případ 1 (`prázdná`, který byl předtím zelený).
-- `[HYPOTÉZA]` Chybějící `COALESCE` se projevil hlasitě jen proto, že soudce píše `duplicity == 0`. Soudce ve tvaru `not duplicity` by `None` přijal jako úspěch. `[OVĚŘIT]` sabotáží soudce.
+- `[VÝKLAD]` Soudce ve tvaru `not duplicity` by `None` přijal jako úspěch. Ověřeno jen na úrovni Pythonu: `print(None == 0, not None, 0 == 0, not 0)` vypsalo `False True True True`. Sabotáž samotného soudce v testu jsem neprovedl. Přísné `==` chybějící `COALESCE` odhalilo (sekce 14).
 - `[POZOROVÁNO]` Po sabotáži jsem soubor vrátil. `git diff` to u této sabotáže **nedokazuje**, protože soubor byl v té chvíli untracked. Důkazem je jen obsah souboru odeslaný ke kontrole. Od commitu platí `git diff` jako kontrola vrácení.
 
 ### Co je `/AI`
@@ -684,7 +686,7 @@ FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] 
 
 ### Co sabotáž neprokáže
 - `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, odkud se vzala očekávaná čísla. To se ověřuje čtením kódu: v `SCENARIOS` musí být čísla zapsaná ručně, ne `len(...)` ani `set(...)` nad `orders`.
-- `[OVĚŘIT]` Sabotáž odstraněním `COALESCE`: tip je, že zčervená `prazdna_tabulka` (`None` místo `0`).
+- `[POZOROVÁNO]` 21. 12. 2026: `git diff` ukázal jedinou změnu v `checks/payments_no_duplicate_all.sql`. `python -m pytest tests -v`: `1 failed, 5 passed`, červený jen `test_meridlo[prazdna_tabulka]`, hláška `očekáváno 0 duplicit, ale měřidlo vrátilo None`. Po `git checkout --` `6 passed`. `[VÝKLAD]` `COALESCE` je v měřidle potřeba, bez něj prázdná tabulka vrátí `NULL`.
 
 ### Co je `/AI`
 - `/AI` Kostra testu (import, `parametrize`, struktura `test_meridlo`) vznikla v konverzaci s AI. Scénáře a očekávaná čísla jsem napsal sám před spuštěním a ověřil sabotáží (běh 8b).
@@ -885,7 +887,7 @@ Cíl: `db/payments_schema.sql` a `checks/payments_no_duplicate_all.sql` se čtou
 - `[POZOROVÁNO]` Do testu jsem dočasně přidal `open(SCHEMA_PATH, encoding="utf-8")`. Podle tracebacku (řádek 34) na úrovni modulu, ne ve strážci. Příkaz `python -m pytest tests -W error::ResourceWarning -W error::pytest.PytestUnraisableExceptionWarning`: `5 passed, 1 error`, kód 1, `ERROR at setup of test_scenarios_strazce`, `PytestUnraisableExceptionWarning ... finalizing file`.
 - `[VÝKLAD]` Únik vznikl při importu, pytest ho vyhodnotil až při setupu prvního testu.
 - `[POZOROVÁNO]` Po vrácení `6 passed`, kód 0.
-- `[OVĚŘIT]` `git diff` po vrácení (prázdný?).
+- `[POZOROVÁNO]` 21. 12. 2026: `git diff -- tests/test_payments_no_duplicate_all.py` je prázdný, `git grep -F "open("` nic nenašel, `read_text` dvakrát (pozitivní kontrola). Stav těsně po tehdejším vrácení nezjistím.
 - `[VÝKLAD]` Brána umí selhat na neuzavřeném souboru. Na neuzavřeném sqlite spojení to v mém pokusu neprokázala, takže na ni jako na jedinou pojistku nespoléhám. Spojení zavírám explicitně v `try/finally`.
 
 ### Otevřené a závěry
@@ -914,6 +916,8 @@ echo $LASTEXITCODE
 
 - `[POZOROVÁNO]` Po vrácení názvu: `0` mrtvých odkazů, exit code `0`, `git status` ukazuje jen změnu `check_links.py`.
 - `[POZOROVÁNO]` Po přidání odkazu na nový screenshot v této sekci: `23` odkazů, `0` mrtvých.
-- `[OVĚŘIT]` Zda Git ukázal přejmenování jen ve velikosti písmen během sabotáže (`git status` jsem spustil až po návratu).
 - `[VÝKLAD]` Skript chytí rozdíl ve velikosti písmen, který by na Windows prošel, ale na GitHubu by odkaz nefungoval. Na GitHubu jsem to nezkoušel.
 - `[VÝKLAD]` Skript hledá jen odkazy ve tvaru `(screenshots/...)`. Odkazy na jiné složky, na `./screenshots/...` nebo na samotnou složku `screenshots/` nekontroluje (README má 0 nalezených odkazů).
+
+### Nezjištěno
+- Zda Git ukázal přejmenování jen ve velikosti písmen během sabotáže (`git status` jsem spustil až po návratu).
