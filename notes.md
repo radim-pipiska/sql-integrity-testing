@@ -4,7 +4,7 @@ Stav k 22. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `ord
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
-* `[VÝKLAD]` Falešně zelený (můj termín) = test prošel, přestože vada existuje. Podle slovníku ISTQB jde o „false-negative result“, synonymum je „false-pass result“ ([zdroj](https://istqb-glossary.page)). Termín „falešně pozitivní“ nepoužívám, je nejednoznačný.
+* `[VÝKLAD]` Falešně zelený (můj termín) = test prošel, přestože vada existuje. Podle slovníku ISTQB jde o „false-negative result“, synonymum je „false-pass result“ ([zdroj](https://www.imbus.de/en/glossar/first_letter/F)). Termín „falešně pozitivní“ nepoužívám, je nejednoznačný.
 
 ---
 
@@ -51,7 +51,7 @@ PRAGMA foreign_keys = ON;
 PRAGMA foreign_keys;       -- po zapnutí 1
 ```
 * `[POZOROVÁNO]` Výchozí hodnota `0`, po `= ON` hodnota `1`, po `.quit` a novém spuštění zase `0`.
-* `[POZOROVÁNO]` Po restartu byl výpis v jiném formátu (rámečková tabulka), protože jsem nenastavil `.mode column`. Nastavení výpisu tedy také platí jen pro jedno spojení.
+* `[POZOROVÁNO]` Po restartu byl výpis v jiném formátu (rámečková tabulka, výchozí režim qbox), protože jsem nenastavil `.mode column`. Nastavení výpisu tedy také platí jen pro jedno spojení.
 * `[POZOROVÁNO]` V `payments` žádný cizí klíč není. Sabotáž s cizím klíčem je v sekci 7.
 * `[VÝKLAD]` Při `foreign_keys = 0` databáze osiřelý záznam přijala (sekce 7). Test, který se na cizí klíč spoléhá jako na ochranu, proto musí ověřit, že je kontrola na daném spojení zapnutá.
 
@@ -221,7 +221,7 @@ WHERE o.id IS NULL;
 | 6 | `1` | `PRAGMA foreign_key_check;` | `order_items \| 1 \| orders \| 0` |
 | – | `1` | dotaz na osiřelé záznamy po zapnutí | nespuštěno (v kroku 5 jen `SELECT *`, osiřelý řádek ukázal až PRAGMA foreign_key_check v kroku 6) |
 | 7 | nová relace (`foreign_keys` nevypsáno, dříve vždy `0`; stejný pokus s vypsaným `foreign_keys = 0` viz sekce 8) | `PRAGMA foreign_key_check;` s osiřelým řádkem | `order_items \| 1 \| orders \| 0` |
-| 8 | stejná | po `DELETE FROM order_items WHERE order_id = 999;` | žádné řádky (v režimu bez .mode column jen hlavička) |
+| 8 | stejná | po `DELETE FROM order_items WHERE order_id = 999;` | žádné řádky (ve výchozím režimu `qbox` jen hlavička) |
 | 9 | stejná | po `DELETE FROM order_items;`, `SELECT COUNT(*) FROM order_items;` | kontrola bez řádků, `COUNT(*) = 0` |
 
 ### Doslovné hlášky (SQLite)
@@ -239,7 +239,8 @@ Parse error near line 13: near "foreign_key_check": syntax error
 * `[POZOROVÁNO]` Definice `REFERENCES orders(id)` sama osiřelý záznam nezabrání: při `foreign_keys = 0` databáze `INSERT` s `order_id = 999` přijala (kroky 2 a 3).
 * `[POZOROVÁNO]` Po zapnutí `foreign_keys = ON` selhal nový `INSERT` s neexistujícím `order_id` a dříve vložený osiřelý řádek zůstal (kroky 4 a 5). Zapnutí kontroly tedy starý osiřelý řádek neopravilo ani nesmazalo.
 * `[POZOROVÁNO]` `PRAGMA foreign_key_check;` vrátil sloupce `table`, `rowid`, `parent`, `fkid` a řádek `order_items | 1 | orders | 0`.
-* `[VÝKLAD]` Zapnutá kontrola chrání nové `INSERT`y. Chování při `UPDATE` a `DELETE` jsem nezkoušel: `[OVĚŘIT]`.
+* `[VÝKLAD]` Zapnutá kontrola chrání nové `INSERT`y (kroky 4 a 5). K `DELETE` rodiče a `UPDATE` potomka viz další odrážka.
+* `[POZOROVÁNO]` 22. 12. 2026, `foreign_keys = ON`, nová relace v paměti, schéma z `db/schema_fk.sql`, jedna položka s `order_id = 1`: `DELETE FROM orders WHERE id = 1;` skončil chybou `FOREIGN KEY constraint failed` a `SELECT COUNT(*) FROM orders;` vrátil `1`. `UPDATE order_items SET order_id = 999 WHERE id = 1;` skončil stejnou chybou a `order_id` zůstalo `1`. Tipy předem seděly. `[VÝKLAD]` Úklid testovacích dat musí mazat nejdřív položky a až potom objednávku. Pořadí mazání v testu jsem nezkoušel.
 * `[VÝKLAD]` Prázdný výsledek dotazu na osiřelé záznamy i `PRAGMA foreign_key_check;` by byl falešně zelený, kdyby se do tabulek nezapsalo nic. Stejná slabina jako u kontroly duplicit (sekce 3). Kontrolu je třeba doplnit o očekávaný počet řádků (např. `SELECT COUNT(*) FROM order_items WHERE order_id = 1;`).
 * `[HYPOTÉZA]` Použití `PRAGMA foreign_key_check;` jako auditního kroku po migraci nebo dávkovém importu (kdy bývá kontrola dočasně vypnutá). Nepozorováno, zatím jen obecná úvaha.
 * `[POZOROVÁNO]` `PRAGMA foreign_key_check;` osiřelý řádek našel i bez zapnutého `foreign_keys = ON`.
@@ -684,9 +685,13 @@ FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] 
 - `[VÝKLAD]` Tři ze tří zelených scénářů sabotáž nepoznají. Test s jen scénáři 1 až 3 by zůstal zelený i s rozbitým měřidlem. Duplicitní scénáře jsou jediné, co dokazuje, že měřidlo duplicity vidí.
 - `[POZOROVÁNO]` po vrácení souboru: výstup git diff checks/payments_no_duplicate_all.sql (prázdný) a python -m pytest tests -v (5 passed)
 
-### Běh 8c: co sabotáž neprokáže
+### Co sabotáž neprokáže
 - `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, odkud se vzala očekávaná čísla. To se ověřuje čtením kódu: v `SCENARIOS` musí být čísla zapsaná ručně, ne `len(...)` ani `set(...)` nad `orders`.
 - `[POZOROVÁNO]` 21. 12. 2026: `git diff` ukázal jedinou změnu v `checks/payments_no_duplicate_all.sql`. `python -m pytest tests -v`: `1 failed, 5 passed`, červený jen `test_meridlo[prazdna_tabulka]`, hláška `očekáváno 0 duplicit, ale měřidlo vrátilo None`. Po `git checkout --` `6 passed`. `[VÝKLAD]` `COALESCE` je v měřidle potřeba, bez něj prázdná tabulka vrátí `NULL`.
+
+### Běh 8c: sabotáž, odstranění `COALESCE` (21. 12. 2026)
+- Tip předem: `1 failed, 5 passed`, červený jen `prazdna_tabulka`.
+- `[POZOROVÁNO]` Jediná změna v SQL byla v řádku `COALESCE(SUM(...), 0)` → `SUM(...)` (ve výpisu `git diff` byly navíc rozdělané úpravy `notes.md`). `python -m pytest tests -v`: `1 failed, 5 passed`, červený jen `test_meridlo[prazdna_tabulka]`, hláška `očekáváno 0 duplicit, ale měřidlo vrátilo None`. Po `git checkout --` `6 passed`. `[VÝKLAD]` `COALESCE` je v měřidle potřeba, bez něj prázdná tabulka vrátí `NULL`.
 
 ### Co je `/AI`
 - `/AI` Kostra testu (import, `parametrize`, struktura `test_meridlo`) vznikla v konverzaci s AI. Scénáře a očekávaná čísla jsem napsal sám před spuštěním a ověřil sabotáží (běh 8b).
