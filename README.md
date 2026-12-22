@@ -4,7 +4,7 @@ Učební projekt o tom, jak ověřit **skutečný stav databáze** po integraci,
 
 > **Důležité:** všechna data jsou **simulovaná ručními `INSERT`y**. Repozitář netestuje žádné reálné API ani produkční databázi. Pozorování se týká chování SQLite a mých dotazů, ne nějaké služby.
 
-Stav k 14. 12. 2026, rozpracováno.
+Stav k 22. 12. 2026.
 
 ## Co repozitář ukazuje
 
