@@ -1,10 +1,10 @@
 # Poznámky: testování databází (SQLite)
 
-Stav k 21. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
+Stav k 22. 12. 2026. Data v tabulkách `payments`, `payments_u`, `orders` a `order_items` jsou **simulovaná ručními `INSERT`y**, žádné reálné API se tu nevolá. `[POZOROVÁNO]` se proto týká chování SQLite a mých dotazů, ne chování nějaké služby. Od sekce 12 se kontroly spouštějí z Pythonu (`sqlite3`).
 
 **Značky:** `[POZOROVÁNO]` = viděl jsem na vlastním výstupu · `[VÝKLAD]` = můj závěr z pozorování · `[HYPOTÉZA]` / `[OVĚŘIT]` = zatím nepodloženo · `[OTÁZKA NA ANALYTIKA]` · `/AI` = výstup AI, platí až po ověření spuštěním
 
-*`[OVĚŘIT]` Falešně zelený = test prošel, přestože vada existuje (v terminologii ISTQB false-negative). Tento termín používám místo nejednoznačného 'falešně pozitivní'.*
+* `[VÝKLAD]` Falešně zelený (můj termín) = test prošel, přestože vada existuje. Podle slovníku ISTQB jde o „false-negative result“, synonymum je „false-pass result“ ([zdroj](https://istqb-glossary.page)). Termín „falešně pozitivní“ nepoužívám, je nejednoznačný.
 
 ---
 
@@ -219,7 +219,7 @@ WHERE o.id IS NULL;
 | 4 | `1` (po `= ON`) | `INSERT INTO order_items (order_id, sku) VALUES (998, 'SKU-2');` | chyba `FOREIGN KEY constraint failed` |
 | 5 | `1` | `SELECT * FROM order_items;` | stále jen `1 \| 999 \| SKU-1` (998 se neuložil, 999 nezmizel) |
 | 6 | `1` | `PRAGMA foreign_key_check;` | `order_items \| 1 \| orders \| 0` |
-| – | `1` | dotaz na osiřelé záznamy po zapnutí | `[OVĚŘIT]` nespuštěno (v kroku 5 jen `SELECT *`) |
+| – | `1` | dotaz na osiřelé záznamy po zapnutí | nespuštěno (v kroku 5 jen `SELECT *`, osiřelý řádek ukázal až PRAGMA foreign_key_check v kroku 6) |
 | 7 | nová relace (`foreign_keys` nevypsáno, dříve vždy `0`; stejný pokus s vypsaným `foreign_keys = 0` viz sekce 8) | `PRAGMA foreign_key_check;` s osiřelým řádkem | `order_items \| 1 \| orders \| 0` |
 | 8 | stejná | po `DELETE FROM order_items WHERE order_id = 999;` | žádné řádky (v režimu bez .mode column jen hlavička) |
 | 9 | stejná | po `DELETE FROM order_items;`, `SELECT COUNT(*) FROM order_items;` | kontrola bez řádků, `COUNT(*) = 0` |
@@ -306,7 +306,7 @@ SELECT
 ```
 * `[POZOROVÁNO]` Na prázdné tabulce vrátil `0 / 0`.
 * `[POZOROVÁNO]` Dotaz stejného tvaru s `NOT EXISTS` našel osiřelý řádek i při `NULL` v rodičovském sloupci, `NOT IN` ne (sekce 8, dočasné tabulky: `NOT EXISTS` = 1, `NOT IN` = 0).
-* `[HYPOTÉZA]` Dva poddotazy znamenají dva průchody `order_items`. Výkon jsem neměřil. `[OVĚŘIT]` přes `EXPLAIN QUERY PLAN`, na malých datech to ale nemá význam.
+* `[HYPOTÉZA]` Dva poddotazy znamenají dva průchody `order_items`. Výkon jsem neměřil, na malých datech to nemá význam (`EXPLAIN QUERY PLAN` jsem nepoužil).
 
 ### [AI 1](screenshots/Single_Check_Item_Count_and_Orphaned_Records_AI_SQL_1.png) (`LEFT JOIN` + podmíněné součty) `/AI`
 
@@ -363,7 +363,7 @@ FROM aggregated_metrics;
 * `[POZOROVÁNO]` Na dočasných tabulkách `parents2` (hodnoty `1`, `1`) a `children3` (`id`, `pk`): při 1 položce `plain` = 1, `joined` = 2, `dist_pk` = 1, `dist_id` = 1. Po vložení druhé položky se stejným `pk`: `plain` = 2, `joined` = 4, `dist_pk` = 1, `dist_id` = 2. Skript: `checks/join_fanout_demo.sql`.
 * `[VÝKLAD]` Zdvojení se násobí (2 položky × 2 rodiče = 4). `COUNT(DISTINCT c.id)` dává správný počet položek, protože `id` je unikátní identifikátor počítaného řádku. `COUNT(DISTINCT c.pk)` počet skryje, protože `pk` je právě opakující se hodnota.
 * `[VÝKLAD]` `COUNT(DISTINCT id)` jen obchází zdvojení způsobené `JOIN`em. Jednodušší je počet položek počítat bez `JOIN` a osiřelé hledat samostatně.
-* `[OVĚŘIT]` Tip předem jsem k tomuto pokusu nezapsal.
+* Tip předem jsem k tomuto pokusu nezapsal.
 
 ### Závěr
 
@@ -497,7 +497,7 @@ sqlite3.ProgrammingError: You can only execute one statement at a time.
 hotovo
 ```
 - `[VÝKLAD]` `execute` odmítl celý skript s více příkazy (nespustil první a nezahodil zbytek). `executescript` proběhl a `payments.sql` vložil dva řádky.
-- `[OVĚŘIT]` Zda se to chová stejně v jiných verzích Pythonu (mám jen 3.15.2).
+- Nezjištěno: zda se to chová stejně v jiných verzích Pythonu (mám jen 3.15.2).
 - `[POZOROVÁNO]` `payments.sql` obsahuje schéma, dva `INSERT`y i kontrolní `SELECT`, takže po jeho načtení jsou v tabulce vždy 2 řádky a případ `inserted=0` nejde vyrobit. Proto vzniklo samostatné schéma `db/payments_schema.sql` (viz níže).
 
 ### Měřidlo ze souboru (scratch_run.py, necommitováno)
@@ -684,7 +684,7 @@ FAILED tests/test_payments_no_duplicate_all.py::test_meridlo[triplicita_stejne] 
 - `[VÝKLAD]` Tři ze tří zelených scénářů sabotáž nepoznají. Test s jen scénáři 1 až 3 by zůstal zelený i s rozbitým měřidlem. Duplicitní scénáře jsou jediné, co dokazuje, že měřidlo duplicity vidí.
 - `[POZOROVÁNO]` po vrácení souboru: výstup git diff checks/payments_no_duplicate_all.sql (prázdný) a python -m pytest tests -v (5 passed)
 
-### Co sabotáž neprokáže
+### Běh 8c: co sabotáž neprokáže
 - `[VÝKLAD]` Sabotáž dokazuje, že test umí selhat. Neříká, odkud se vzala očekávaná čísla. To se ověřuje čtením kódu: v `SCENARIOS` musí být čísla zapsaná ručně, ne `len(...)` ani `set(...)` nad `orders`.
 - `[POZOROVÁNO]` 21. 12. 2026: `git diff` ukázal jedinou změnu v `checks/payments_no_duplicate_all.sql`. `python -m pytest tests -v`: `1 failed, 5 passed`, červený jen `test_meridlo[prazdna_tabulka]`, hláška `očekáváno 0 duplicit, ale měřidlo vrátilo None`. Po `git checkout --` `6 passed`. `[VÝKLAD]` `COALESCE` je v měřidle potřeba, bez něj prázdná tabulka vrátí `NULL`.
 
@@ -769,7 +769,7 @@ Cíl: najít, kdy test měřidla zůstane zelený, i když nic neověřil, a př
 ### Opravy kódu
 - `[OPRAVA 1]` Strážce `test_scenarios_strazce`: ověří `len(SCENARIOS) > 0` a že aspoň 2 scénáře mají očekávanou duplicitu (`s[3] > 0`).
 - `[VÝKLAD]` Strážce hlídá počet scénářů s duplicitou, ne jejich tvar. Původní hláška slibovala „různé tvary vady“, kód to nehlídal. Hlášku jsem 8. 12. upravil, aby odpovídala podmínce.
-- `[OVĚŘIT]` Nový text hlášky jsem zatím nespustil. Tip: sabotáž A3 vypíše `... alespoň 2 duplicitní scénáře, nalezeno: []`.
+- `[POZOROVÁNO]` Nový text hlášky se potvrdil při sabotáži A4 (viz níže): `SCENARIOS musí obsahovat alespoň 2 duplicitní scénáře, nalezeno: ['duplicita_u_druhe']`.
 - `[OPRAVA 2]` `fetchone()` nahrazeno `fetchall()` a `assert len(rows) == 1` před rozbalením. Hláška uvádí název scénáře, počet řádků a první řádek.
 - `[POZOROVÁNO]` Soubor se čte uvnitř `try`/`finally`, spojení se zavře i po výjimce.
 
@@ -796,7 +796,7 @@ Tipy předem se ve všech čtyřech případech shodovaly s výsledkem, včetně
 ### Kvíz: strážce a stejný tvar vady (tip, neověřeno během)
 - `[VÝKLAD]` Scénáře `ORD-1001` ×3 a `ORD-1002` ×3 bez `duplicita_u_druhe` by strážcem prošly, protože hlídá jen počet.
 - `[HYPOTÉZA]` Bez smíšeného scénáře (čistý klíč vedle duplicitního) by test nemusel odhalit chybu, která se projeví jen při více klíčích s různými počty.
-- `[OVĚŘIT]` Pokus: změnit měřidlo tak, aby selhalo jen na smíšeném scénáři.
+- Nápad (nezkoušeno): změnit měřidlo tak, aby selhalo jen na smíšeném scénáři, např. počítat duplicity jen pro `ORD-1001`.
 
 ### Závěrečné principy
 - `[VÝKLAD]` Zelený test znamená jen to, že nic nespadlo. Projde i prázdný `SKIPPED`, čtení jen prvního řádku nebo sada bez negativních scénářů.
@@ -814,10 +814,10 @@ Na řádky neodkazuji, po každé úpravě se rozejdou. Odkazuji na funkce a ass
 
 | # | Bod checklistu | Stav | Zdůvodnění a důkaz |
 |---|---|---|---|
-| 1 | Umí test selhat (sabotáž)? | ano, s mezerou | Strážce (A2, A3), `len(rows) == 1` (B2, C2) a hodnoty `klice` / `duplicity` (B2, C2) zčervenaly, exit code 1. Mezera: hranice strážce (jediný duplicitní scénář) je `[OVĚŘIT]`. |
+| 1 | Umí test selhat (sabotáž)? | ano | Strážce (A2, A3, A4), `len(rows) == 1` (B2, C2) a hodnoty klíče a duplicity (B2, C2, D) zčervenaly, exit code 1. Hranici strážce (jediný duplicitní scénář) ověřila sabotáž A4. |
 | 2 | Pochází očekávání ze vstupu nebo specifikace, ne z pozorovaného výstupu? | ano | Čísla v `SCENARIOS` jsou zapsaná ručně, ne počítaná z `orders` ani z dotazu (ověřeno čtením kódu, žádné `len()` ani `set()`). Zdrojem je definice měřidla ze sekce 13, ne specifikace API (`[OTÁZKA NA ANALYTIKA]` ze sekce 13). |
 | 3 | Není „prázdný výsledek“ považován za úspěch? | ano | Strážce nepustí prázdný `SCENARIOS`, `len(rows) == 1` zachytí 0 řádků, `COALESCE` v měřidle řeší prázdnou tabulku. Ověřeno A2, B2 a (u `COALESCE`) během 7c. |
-| 4 | Je ošetřen `NULL`, `JOIN` a zdvojení řádků? | částečně | `NULL`: `COALESCE` je v měřidle, jeho sabotáž v pytestu je `[OVĚŘIT]` (běh 7c byl na `scratch_all.py`). `order_ref` je `NOT NULL`, `NULL` klíč test nezkouší. `JOIN` měřidlo nemá, zdvojení řádků se týká jen kontrol ze sekce 9. |
+| 4 | Je ošetřen `NULL`, `JOIN` a zdvojení řádků? | částečně | `NULL`: `COALESCE` je v měřidle, jeho sabotáž v pytestu proběhla 21. 12. (sekce 14: červený `prazdna_tabulka`). `order_ref` je `NOT NULL`, `NULL` klíč test nezkouší. `JOIN` měřidlo nemá, zdvojení řádků se týká jen kontrol ze sekce 9. |
 | 5 | Není tam tichá zkratka (`OR IGNORE`, pevný `sleep`)? | ano | Žádné `OR IGNORE`, `sleep` ani spolknutá výjimka. Spojení se zavírá ve `finally`. |
 | 6 | Maže se jen vlastní testovací data? | netýká se | Každý scénář běží v oddělené `:memory:` databázi, nic se nemaže. |
 | 7 | Je vypsaný stav před spuštěním? | ne | Při úspěchu pytest vypíše jen ID scénáře. Vstupy (`nazev`, `orders`) a první řádek se zobrazí až při selhání. |
